@@ -1,0 +1,141 @@
+import { CliError, RETRY } from "./output";
+import type { Technology } from "./technologies";
+
+export type Deployment = { id: string; name: string; apiBaseUrl: string };
+export type Language = { code: string; name: string };
+
+const DEFAULT_ACCOUNT_URL = "https://account.api.weglot.com";
+const DEFAULT_SETTINGS_URL = "https://api.weglot.com/project-settings";
+const TIMEOUT_MS = 30_000;
+
+const FLAG_BY_FIELD: Record<string, string> = {
+  website: "--website",
+  sourceLanguage: "--source",
+  targetLanguage: "--target",
+  email: "--email",
+};
+
+type Violation = { propertyPath?: string; message?: string };
+type ErrorBody = { violations?: Violation[]; detail?: string; description?: string; "hydra:description"?: string };
+
+async function request(
+  url: string,
+  init: RequestInit = {},
+  onUnprocessable: (violations: Violation[], serverMessage: string | undefined) => CliError = invalidInput,
+): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: { Accept: "application/json", ...init.headers },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new CliError("server_error", `Could not reach Weglot: ${(error as Error).message}`, RETRY);
+  }
+
+  const text = await response.text();
+  let body: unknown;
+  try {
+    body = text === "" ? undefined : JSON.parse(text);
+  } catch {
+    // A proxy error page: the status says enough.
+  }
+
+  if (response.ok) {
+    return body;
+  }
+
+  const errorBody = (body ?? {}) as ErrorBody;
+  const serverMessage = errorBody.detail ?? errorBody.description ?? errorBody["hydra:description"];
+
+  if (422 === response.status) {
+    throw onUnprocessable(errorBody.violations ?? [], serverMessage);
+  }
+  if (429 === response.status) {
+    throw new CliError(
+      "rate_limited",
+      serverMessage ?? "Too many sandbox projects created.",
+      "Create a Weglot account instead, then set WEGLOT_API_KEY to your project key.",
+    );
+  }
+  if (401 === response.status || 403 === response.status) {
+    throw new CliError(
+      "invalid_key",
+      serverMessage ?? "Weglot refused the project key.",
+      "Check WEGLOT_API_KEY in .env: it must be the key init wrote, or your project key from the Weglot dashboard.",
+    );
+  }
+  if (response.status >= 500) {
+    throw new CliError("server_error", serverMessage ?? `Weglot answered ${response.status}.`, RETRY);
+  }
+
+  throw new CliError("invalid_input", serverMessage ?? `Weglot answered ${response.status}.`, "Check the options, then retry.");
+}
+
+function invalidInput(violations: Violation[], serverMessage: string | undefined): CliError {
+  const message = violations.length > 0
+    ? violations
+        .map(({ propertyPath, message }) => {
+          const flag = propertyPath ? FLAG_BY_FIELD[propertyPath] : undefined;
+          return flag ? `${flag}: ${message}` : message;
+        })
+        .join("\n")
+    : serverMessage ?? "Weglot rejected the input.";
+
+  return new CliError("invalid_input", message, "Fix the option named above, then retry.");
+}
+
+/** A bare array: `member` only wraps collections in JSON-LD. */
+export async function fetchDeployments(): Promise<Deployment[]> {
+  return (await request(`${process.env.WEGLOT_ACCOUNT_URL || DEFAULT_ACCOUNT_URL}/public/deployments`)) as Deployment[];
+}
+
+export async function fetchLanguages(apiBaseUrl: string): Promise<Language[]> {
+  return (await request(`${apiBaseUrl}/public/languages`)) as Language[];
+}
+
+export async function createSandbox(
+  apiBaseUrl: string,
+  input: { technology: Technology; website: string; source: string; target: string },
+): Promise<{ secretKey: string }> {
+  return (await request(`${apiBaseUrl}/public/projects/setup/sandbox`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      website: input.website,
+      technology: input.technology,
+      sourceLanguage: `/languages/${input.source}`,
+      targetLanguage: `/languages/${input.target}`,
+    }),
+  })) as { secretKey: string };
+}
+
+/** The project's own API host, from its public settings. */
+export async function fetchProjectApiBaseUrl(apiKey: string): Promise<string> {
+  const settings = (await request(
+    `${process.env.WEGLOT_SETTINGS_URL || DEFAULT_SETTINGS_URL}?api_key=${encodeURIComponent(apiKey)}`,
+    { headers: { Authorization: `Key ${apiKey}` } },
+  )) as { api_base_url: string };
+  return settings.api_base_url;
+}
+
+export async function claimProject(apiBaseUrl: string, apiKey: string, email: string): Promise<void> {
+  await request(
+    `${apiBaseUrl}/projects/claim`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Key ${apiKey}` },
+      body: JSON.stringify({ email }),
+    },
+    // Account's "already claimed" reaches us as a 422 the engine forwards without its violations.
+    (violations, serverMessage) =>
+      violations.length > 0
+        ? invalidInput(violations, serverMessage)
+        : new CliError(
+            "already_claimed",
+            "This project has already been claimed.",
+            "The owner invitation was already sent: check the inbox it went to, or ask the person who claimed it.",
+          ),
+  );
+}

@@ -1,0 +1,156 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CliError } from "./output";
+import { claimProject, createSandbox, fetchDeployments, fetchLanguages, fetchProjectApiBaseUrl } from "./api";
+
+const API = "https://eu.api.weglot.com";
+
+function respond(status: number, body: unknown) {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+async function failure(promise: Promise<unknown>): Promise<CliError> {
+  const error = await promise.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(CliError);
+  return error as CliError;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("fetchDeployments", () => {
+  it("lists the deployments from Account, at an overridable URL", async () => {
+    vi.stubEnv("WEGLOT_ACCOUNT_URL", "https://account.example.test");
+    // application/json lists are bare arrays: `member` only exists in JSON-LD.
+    const fetchMock = respond(200, [{ id: "eu", name: "Europe", apiBaseUrl: API }]);
+
+    expect(await fetchDeployments()).toEqual([{ id: "eu", name: "Europe", apiBaseUrl: API }]);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://account.example.test/public/deployments");
+  });
+
+  it("calls production Account by default", async () => {
+    const fetchMock = respond(200, []);
+
+    await fetchDeployments();
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://account.api.weglot.com/public/deployments");
+  });
+});
+
+describe("fetchLanguages", () => {
+  it("lists the languages of the deployment", async () => {
+    const fetchMock = respond(200, [{ code: "en", name: "English", rtl: false }]);
+
+    expect(await fetchLanguages(API)).toMatchObject([{ code: "en", name: "English" }]);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API}/public/languages`);
+  });
+});
+
+describe("createSandbox", () => {
+  const input = { technology: "React" as const, website: "http://localhost:3000", source: "en", target: "fr" };
+
+  it("posts the sandbox with its technology and language IRIs and returns its secret key", async () => {
+    const fetchMock = respond(201, { workspace: "w", publicKey: "pk_1", secretKey: "sk_1" });
+
+    expect(await createSandbox(API, input)).toMatchObject({ secretKey: "sk_1" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/public/projects/setup/sandbox`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({
+      website: "http://localhost:3000",
+      technology: "React",
+      sourceLanguage: "/languages/en",
+      targetLanguage: "/languages/fr",
+    });
+  });
+
+  it("names the CLI flag of a rejected field", async () => {
+    respond(422, { violations: [{ propertyPath: "sourceLanguage", message: "x" }] });
+
+    const error = await failure(createSandbox(API, input));
+
+    expect(error).toMatchObject({ code: "invalid_input", exitCode: 1 });
+    expect(error.message).toContain("--source");
+  });
+
+  it("sends a rate-limited caller to create an account", async () => {
+    respond(429, { detail: "Too many sandbox projects created." });
+
+    const error = await failure(createSandbox(API, input));
+
+    expect(error).toMatchObject({ code: "rate_limited", exitCode: 2 });
+    expect(error.message).toBe("Too many sandbox projects created.");
+    expect(error.next).toMatch(/create a Weglot account/i);
+  });
+
+  it("maps a non-JSON server error by its status", async () => {
+    respond(502, "<html>Bad Gateway</html>");
+
+    expect(await failure(createSandbox(API, input))).toMatchObject({ code: "server_error", exitCode: 3 });
+  });
+
+  it("maps a network failure to a retryable error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+
+    expect(await failure(createSandbox(API, input))).toMatchObject({ code: "server_error", exitCode: 3 });
+  });
+});
+
+describe("fetchProjectApiBaseUrl", () => {
+  it("reads the project's API host from its settings", async () => {
+    const fetchMock = respond(200, { product: "2.0", api_base_url: API });
+
+    expect(await fetchProjectApiBaseUrl("sk_1")).toBe(API);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.weglot.com/project-settings?api_key=sk_1");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Key sk_1");
+  });
+
+  it("treats a refused key as invalid, not as something to retry", async () => {
+    respond(401, "");
+
+    expect(await failure(fetchProjectApiBaseUrl("sk_revoked"))).toMatchObject({ code: "invalid_key", exitCode: 1 });
+  });
+
+  it("keeps a server failure retryable", async () => {
+    respond(503, "");
+
+    expect(await failure(fetchProjectApiBaseUrl("sk_1"))).toMatchObject({ code: "server_error", exitCode: 3 });
+  });
+});
+
+describe("claimProject", () => {
+  it("posts the email with the project key", async () => {
+    const fetchMock = respond(202, "");
+
+    await claimProject(API, "sk_1", "a@b.co");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/projects/claim`);
+    expect((init.headers as Record<string, string>).Authorization).toBe("Key sk_1");
+    expect(JSON.parse(init.body as string)).toEqual({ email: "a@b.co" });
+  });
+
+  it("rejects an invalid email as invalid input", async () => {
+    respond(422, { violations: [{ propertyPath: "email", message: "This value is not a valid email address." }] });
+
+    expect(await failure(claimProject(API, "sk_1", "nope"))).toMatchObject({ code: "invalid_input", exitCode: 1 });
+  });
+
+  it("recognises an already claimed project by a 422 without violations", async () => {
+    respond(422, { violations: [] });
+
+    const error = await failure(claimProject(API, "sk_1", "a@b.co"));
+
+    expect(error).toMatchObject({ code: "already_claimed", exitCode: 1 });
+    expect(error.next).toMatch(/inbox/i);
+  });
+});

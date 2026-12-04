@@ -1,0 +1,83 @@
+import { createRequire } from "node:module";
+import { Command, CommanderError } from "commander";
+import { claimProject, createSandbox, fetchDeployments, fetchLanguages, fetchProjectApiBaseUrl } from "./api";
+import { type ClaimFlags, claim } from "./commands/claim";
+import { type InitFlags, init } from "./commands/init";
+import { CliError, type CommandResult, render } from "./output";
+import { canPrompt, NO_PROMPT, type Prompt, TERMINAL_PROMPT } from "./prompt";
+
+type OutputFlags = { yes?: boolean; json?: boolean };
+
+const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
+
+const HELP_CODES = new Set(["commander.help", "commander.helpDisplayed", "commander.version"]);
+
+function promptFor(flags: OutputFlags): Prompt {
+  return canPrompt(flags, process.env, { stdin: Boolean(process.stdin.isTTY), stdout: Boolean(process.stdout.isTTY) })
+    ? TERMINAL_PROMPT
+    : NO_PROMPT;
+}
+
+function toCliError(error: unknown): CliError {
+  return error instanceof CliError ? error : new CliError("unexpected", (error as Error).message, "Retry, or report the issue.");
+}
+
+export async function main(
+  argv: string[],
+  write: (text: string) => void = (text) => process.stdout.write(`${text}\n`),
+): Promise<number> {
+  const json = argv.includes("--json");
+  let outcome: CommandResult | CliError | undefined;
+  const run = async (command: () => Promise<CommandResult>) => {
+    outcome = await command().catch(toCliError);
+  };
+
+  const program = new Command("weglot")
+    .description("Set up Weglot from your terminal.")
+    .version(version)
+    .exitOverride()
+    .configureOutput({ writeOut: (text) => write(text.trimEnd()), writeErr: (text) => write(text.trimEnd()), outputError: () => {} });
+
+  const command = (name: string, description: string) =>
+    program
+      .command(name)
+      .description(description)
+      .option("--yes", "Never prompt")
+      .option("--json", "Print one JSON object, never prompt");
+
+  command("init", "Create a Weglot sandbox project without an account and write its key to .env")
+    .option("--deployment <id>", "Where the project data is stored (cannot be changed later)")
+    .option("--source <code>", "Language of your app, e.g. en")
+    .option("--target <code>", "Language to translate into, e.g. fr")
+    .option("--website <url>", "Your site; defaults to the local dev server")
+    .action((flags: InitFlags & OutputFlags) =>
+      run(() =>
+        init(flags, { fetchDeployments, fetchLanguages, createSandbox, prompt: promptFor(flags), cwd: process.cwd() }),
+      ),
+    );
+
+  command("claim", "Invite the owner of the sandbox project, to keep it and start the trial")
+    .option("--email <email>", "Your email")
+    .action((flags: ClaimFlags & OutputFlags) =>
+      run(() => claim(flags, { claimProject, fetchProjectApiBaseUrl, prompt: promptFor(flags), cwd: process.cwd() })),
+    );
+
+  try {
+    await program.parseAsync(argv, { from: "user" });
+  } catch (error) {
+    if (!(error instanceof CommanderError)) {
+      throw error;
+    }
+    if (HELP_CODES.has(error.code)) {
+      return 0;
+    }
+    outcome = new CliError("invalid_input", error.message.replace(/^error: /, ""), "Run with --help to see the commands and options.");
+  }
+
+  if (outcome === undefined) {
+    return 0;
+  }
+  const { stdout, exitCode } = render(outcome, json);
+  write(stdout);
+  return exitCode;
+}

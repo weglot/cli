@@ -1,0 +1,48 @@
+{
+  "name": "@weglot/cli",
+  "version": "0.1.0",
+  "description": "Set up Weglot from your terminal: create a sandbox project without an account, then claim it",
+  "type": "module",
+  "bin": {
+    "weglot": "build/index.mjs"
+  },
+  "files": [
+    "build"
+  ],
+  "scripts": {
+    "build": "pnpm typecheck && tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest --run",
+    "test:watch": "vitest -w",
+    "prepublishOnly": "pnpm build"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "commander": "^15.1.0",
+    "dotenv": "^17.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "25.0.3",
+    "tsdown": "0.18.2",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "keywords": [
+    "weglot",
+    "i18n",
+    "translation",
+    "cli"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weglot/cli.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "@weglot:registry": "https://registry.npmjs.org/"
+  }
+}
