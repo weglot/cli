@@ -145,12 +145,12 @@ describe("claimProject", () => {
     expect(await failure(claimProject(API, "sk_1", "nope"))).toMatchObject({ code: "invalid_input", exitCode: 1 });
   });
 
-  it("recognises an already claimed project by a 422 without violations", async () => {
-    respond(422, { violations: [] });
+  it("recognises an already claimed project by a 409", async () => {
+    respond(409, { detail: "This project has already been claimed." });
 
     const error = await failure(claimProject(API, "sk_1", "a@b.co"));
 
-    expect(error).toMatchObject({ code: "already_claimed", exitCode: 1 });
+    expect(error).toMatchObject({ code: "already_claimed", exitCode: 1, message: "This project has already been claimed." });
     expect(error.next).toMatch(/inbox/i);
   });
 });

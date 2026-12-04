@@ -18,11 +18,7 @@ const FLAG_BY_FIELD: Record<string, string> = {
 type Violation = { propertyPath?: string; message?: string };
 type ErrorBody = { violations?: Violation[]; detail?: string; description?: string; "hydra:description"?: string };
 
-async function request(
-  url: string,
-  init: RequestInit = {},
-  onUnprocessable: (violations: Violation[], serverMessage: string | undefined) => CliError = invalidInput,
-): Promise<unknown> {
+async function request(url: string, init: RequestInit = {}): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(url, {
@@ -50,7 +46,15 @@ async function request(
   const serverMessage = errorBody.detail ?? errorBody.description ?? errorBody["hydra:description"];
 
   if (422 === response.status) {
-    throw onUnprocessable(errorBody.violations ?? [], serverMessage);
+    throw invalidInput(errorBody.violations ?? [], serverMessage);
+  }
+  // Only a claim conflicts: the workspace already has an owner or a pending owner invitation.
+  if (409 === response.status) {
+    throw new CliError(
+      "already_claimed",
+      serverMessage ?? "This project has already been claimed.",
+      "The owner invitation was already sent: check the inbox it went to, or ask the person who claimed it.",
+    );
   }
   if (429 === response.status) {
     throw new CliError(
@@ -128,14 +132,5 @@ export async function claimProject(apiBaseUrl: string, apiKey: string, email: st
       headers: { "Content-Type": "application/json", Authorization: `Key ${apiKey}` },
       body: JSON.stringify({ email }),
     },
-    // Account's "already claimed" reaches us as a 422 the engine forwards without its violations.
-    (violations, serverMessage) =>
-      violations.length > 0
-        ? invalidInput(violations, serverMessage)
-        : new CliError(
-            "already_claimed",
-            "This project has already been claimed.",
-            "The owner invitation was already sent: check the inbox it went to, or ask the person who claimed it.",
-          ),
   );
 }
