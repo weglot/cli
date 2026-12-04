@@ -2,9 +2,9 @@ import type { createSandbox, fetchDeployments, fetchLanguages, Language } from "
 import { envNeedsGitignore, readApiKey, writeApiKey } from "../env";
 import { CliError, type CommandResult } from "../output";
 import type { Prompt } from "../prompt";
-import { detectProject } from "../technologies";
+import { detectProject, type Technology } from "../technologies";
 
-export type InitFlags = { deployment?: string; source?: string; target?: string; website?: string };
+export type InitFlags = { deployment?: string; source?: string; target?: string; website?: string; technology?: Technology };
 
 export type InitDeps = {
   fetchDeployments: typeof fetchDeployments;
@@ -45,7 +45,7 @@ async function resolveLanguage(
 }
 
 export async function init(flags: InitFlags, deps: InitDeps): Promise<CommandResult> {
-  const project = detectProject(deps.cwd);
+  const project = detectProject(deps.cwd, flags.technology);
 
   if (readApiKey(deps.cwd)) {
     return {
@@ -82,17 +82,18 @@ export async function init(flags: InitFlags, deps: InitDeps): Promise<CommandRes
     throw new CliError("invalid_input", "--target must differ from --source.", "Pass another --target.");
   }
 
-  const { secretKey } = await deps.createSandbox(deployment.apiBaseUrl, {
+  const { publicKey, secretKey } = await deps.createSandbox(deployment.apiBaseUrl, {
     technology: project.technology,
     website: flags.website ?? project.defaultWebsite,
     source,
     target,
   });
   writeApiKey(deps.cwd, secretKey, addToGitignore);
+  const setup = project.setup(publicKey);
 
   return {
-    message: `Weglot sandbox project created, translating ${source} into ${target}. Its key is in .env as WEGLOT_API_KEY.\nIt translates up to 2000 words; claim it to keep it and start your trial.\n\n${project.setup}`,
+    message: `Weglot sandbox project created, translating ${source} into ${target}. Its key is in .env as WEGLOT_API_KEY.\nIt translates up to 2000 words; claim it to keep it and start your trial.\n\n${setup}`,
     next: "Follow the setup above, then run your app to see it translated. To keep the project, ask the user for their email (never guess it: the first invitation locks the project), then run: npx @weglot/cli claim --email <email>",
-    data: { technology: project.technology, framework: project.name, envFile: ".env", setup: project.setup },
+    data: { technology: project.technology, framework: project.name, envFile: ".env", setup },
   };
 }

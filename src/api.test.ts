@@ -57,10 +57,10 @@ describe("fetchLanguages", () => {
 describe("createSandbox", () => {
   const input = { technology: "React" as const, website: "http://localhost:3000", source: "en", target: "fr" };
 
-  it("posts the sandbox with its technology and language IRIs and returns its secret key", async () => {
+  it("posts the sandbox with its technology and language IRIs and returns its keys", async () => {
     const fetchMock = respond(201, { workspace: "w", publicKey: "pk_1", secretKey: "sk_1" });
 
-    expect(await createSandbox(API, input)).toMatchObject({ secretKey: "sk_1" });
+    expect(await createSandbox(API, input)).toMatchObject({ publicKey: "pk_1", secretKey: "sk_1" });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${API}/public/projects/setup/sandbox`);
     expect(init.method).toBe("POST");

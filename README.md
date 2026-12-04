@@ -4,8 +4,10 @@ Set up [Weglot](https://www.weglot.com) from your terminal. Try it on your app
 without a Weglot account: `init` creates a sandbox project and writes its key,
 `claim` makes it yours.
 
-Supported projects: React 19 with Next.js, Vite or Webpack (through
-[`@weglot/translate-react`](https://www.npmjs.com/package/@weglot/translate-react)).
+Works with any web project. React 19 apps with Next.js, Vite or Webpack get
+[`@weglot/translate-react`](https://www.npmjs.com/package/@weglot/translate-react);
+any other project, Astro included, gets the Weglot script to add to its pages.
+`--technology React` or `--technology Other` overrides the detection.
 
 Requires Node.js 22.12 or later.
 
@@ -20,8 +22,8 @@ npx @weglot/cli init
 `init` asks where to store your project data, which cannot be changed later,
 and which languages to translate between. It then creates a sandbox project,
 writes its key to `.env` as `WEGLOT_API_KEY` (and adds `.env` to `.gitignore`),
-and prints how to install and wire the Weglot package. A sandbox project
-translates up to 2000 words.
+and prints how to install Weglot: the React package, or the script to add to
+your pages. A sandbox project translates up to 2000 words.
 
 To keep it and start your trial, claim it, then accept the invitation sent to
 your email:
@@ -61,6 +63,8 @@ weglot init
   --source <code>     Language of your app, e.g. en
   --target <code>     Language to translate into, e.g. fr
   --website <url>     Your site; defaults to the local dev server
+  --technology <name> React (the Weglot React package) or Other (the script);
+                      detected by default
 
 weglot claim
   --email <email>     Your email
@@ -76,8 +80,9 @@ pnpm test
 pnpm build
 ```
 
-`WEGLOT_ACCOUNT_URL` and `WEGLOT_SETTINGS_URL` point the CLI at another Weglot
-environment.
+`WEGLOT_ACCOUNT_URL`, `WEGLOT_SETTINGS_URL` and `WEGLOT_CDN_URL` point the CLI
+at another Weglot environment.
 
-A technology is supported once the sandbox accepts it (it needs a Weglot plugin
-or package) and a detector in `src/technologies/` recognises its projects.
+A project no detector in `src/technologies/` recognises gets the Javascript
+snippet. A detector is worth adding for a technology with its own Weglot plugin
+or package, once the sandbox accepts it.

@@ -98,7 +98,7 @@ export async function fetchLanguages(apiBaseUrl: string): Promise<Language[]> {
 export async function createSandbox(
   apiBaseUrl: string,
   input: { technology: Technology; website: string; source: string; target: string },
-): Promise<{ secretKey: string }> {
+): Promise<{ publicKey: string; secretKey: string }> {
   return (await request(`${apiBaseUrl}/public/projects/setup/sandbox`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -108,7 +108,7 @@ export async function createSandbox(
       sourceLanguage: `/languages/${input.source}`,
       targetLanguage: `/languages/${input.target}`,
     }),
-  })) as { secretKey: string };
+  })) as { publicKey: string; secretKey: string };
 }
 
 /** The project's own API host, from its public settings. */
