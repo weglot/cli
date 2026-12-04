@@ -1,31 +1,34 @@
-import { CliError } from "../output";
-import { detectReact } from "./react";
+import { detectReact, reactProject } from "./react";
 
-/** The sandbox only accepts a technology with a Weglot plugin or package to install. */
-export type Technology = "React";
+/** React installs a Weglot package; any other project gets the Javascript snippet. */
+export const TECHNOLOGIES = ["React", "Other"] as const;
+export type Technology = (typeof TECHNOLOGIES)[number];
 
 export type DetectedProject = {
   technology: Technology;
   /** What was recognised, such as "Next.js". */
   name: string;
   defaultWebsite: string;
-  /** How to install and wire the Weglot package or plugin. */
-  setup: string;
+  /** How to install and wire Weglot, given the project's public key. */
+  setup: (publicKey: string) => string;
 };
 
-const DETECTORS: ((cwd: string) => DetectedProject | null)[] = [detectReact];
+const DEFAULT_CDN_URL = "https://cdn.weglot.com";
 
-export function detectProject(cwd: string): DetectedProject {
-  for (const detect of DETECTORS) {
-    const project = detect(cwd);
-    if (project) {
-      return project;
-    }
+const OTHER: DetectedProject = {
+  technology: "Other",
+  name: "Other",
+  defaultWebsite: "http://localhost:3000",
+  setup: (publicKey) => `Add the Weglot script to the <head> of every page (your root layout or HTML template):
+
+  <script src="${process.env.WEGLOT_CDN_URL || DEFAULT_CDN_URL}/weglot.min.js?init=${publicKey}"></script>`,
+};
+
+/** The technology forced with --technology, else React when sure of it, else the Javascript snippet. */
+export function detectProject(cwd: string, technology?: Technology): DetectedProject {
+  if ("React" === technology) {
+    return reactProject(cwd);
   }
 
-  throw new CliError(
-    "invalid_input",
-    "No supported project found in this directory.",
-    "Run this command from the root of your app. Supported: React (Next.js, Vite, webpack).",
-  );
+  return ("Other" === technology ? null : detectReact(cwd)) ?? OTHER;
 }

@@ -1,8 +1,9 @@
 import { createRequire } from "node:module";
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { claimProject, createSandbox, fetchDeployments, fetchLanguages, fetchProjectApiBaseUrl } from "./api";
 import { type ClaimFlags, claim } from "./commands/claim";
 import { type InitFlags, init } from "./commands/init";
+import { TECHNOLOGIES } from "./technologies";
 import { CliError, type CommandResult, render } from "./output";
 import { canPrompt, NO_PROMPT, type Prompt, TERMINAL_PROMPT } from "./prompt";
 
@@ -50,6 +51,9 @@ export async function main(
     .option("--source <code>", "Language of your app, e.g. en")
     .option("--target <code>", "Language to translate into, e.g. fr")
     .option("--website <url>", "Your site; defaults to the local dev server")
+    .addOption(
+      new Option("--technology <name>", "React for the Weglot React package, Other for the script; detected by default").choices(TECHNOLOGIES),
+    )
     .action((flags: InitFlags & OutputFlags) =>
       run(() =>
         init(flags, { fetchDeployments, fetchLanguages, createSandbox, prompt: promptFor(flags), cwd: process.cwd() }),

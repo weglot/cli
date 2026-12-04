@@ -27,7 +27,7 @@ function deps(cwd: string, prompt: Prompt = NO_PROMPT): InitDeps {
       { code: "fr", name: "French" },
       { code: "pt-br", name: "Portuguese (Brazil)" },
     ]),
-    createSandbox: vi.fn().mockResolvedValue({ secretKey: "sk_new" }),
+    createSandbox: vi.fn().mockResolvedValue({ publicKey: "pk_new", secretKey: "sk_new" }),
     prompt,
   };
 }
@@ -132,10 +132,13 @@ describe("init", () => {
     expect(d.createSandbox).not.toHaveBeenCalled();
   });
 
-  it("refuses to run outside a supported project", async () => {
-    const d = deps(mkdtempSync(join(tmpdir(), "weglot-init-")));
+  it("creates an Other sandbox for any other project, with the Javascript snippet", async () => {
+    const d = deps(app({ astro: "5" }));
 
-    await expect(init(flags, d)).rejects.toMatchObject({ code: "invalid_input" });
+    const result = await init(flags, d);
+
+    expect(d.createSandbox).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ technology: "Other" }));
+    expect(String(result.data?.setup)).toContain("weglot.min.js?init=pk_new");
   });
 
   it("refuses a committed .env before creating anything", async () => {

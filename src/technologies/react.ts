@@ -62,10 +62,10 @@ function installCommand(cwd: string): string {
   return `${command} ${PACKAGE}`;
 }
 
-export function detectReact(cwd: string): DetectedProject | null {
+function readDependencies(cwd: string): Record<string, string> {
   const content = readIfExists(join(cwd, "package.json"));
   if (null === content) {
-    return null;
+    return {};
   }
 
   let pkg: PackageJson;
@@ -74,12 +74,25 @@ export function detectReact(cwd: string): DetectedProject | null {
   } catch (error) {
     throw new CliError("invalid_input", `package.json is not valid JSON: ${(error as Error).message}`, "Fix package.json, then rerun.");
   }
-  const dependencies = { ...pkg?.devDependencies, ...pkg?.dependencies };
-  if (!("react" in dependencies)) {
-    return null;
-  }
+  return { ...pkg?.devDependencies, ...pkg?.dependencies };
+}
 
-  const framework = (["next", "vite", "webpack"] as const).find((name) => name in dependencies);
+const findFramework = (dependencies: Record<string, string>) =>
+  (["next", "vite", "webpack"] as const).find((name) => name in dependencies);
+
+/**
+ * A React app on Next.js, Vite or webpack. Astro renders its own pages, React only in islands, so it gets the Javascript
+ * snippet even with React.
+ */
+export function detectReact(cwd: string): DetectedProject | null {
+  const dependencies = readDependencies(cwd);
+
+  return "react" in dependencies && findFramework(dependencies) && !("astro" in dependencies) ? reactProject(cwd, dependencies) : null;
+}
+
+/** The React package setup, with every bundler when none is found. */
+export function reactProject(cwd: string, dependencies = readDependencies(cwd)): DetectedProject {
+  const framework = findFramework(dependencies);
   const install = PACKAGE in dependencies ? "" : `Install the package:\n\n  ${installCommand(cwd)}\n\n`;
   const wiring = framework
     ? FRAMEWORKS[framework].wiring
@@ -89,6 +102,6 @@ export function detectReact(cwd: string): DetectedProject | null {
     technology: "React",
     name: framework ? FRAMEWORKS[framework].name : "React",
     defaultWebsite: framework ? FRAMEWORKS[framework].defaultWebsite : "http://localhost:3000",
-    setup: `${install}${wiring}`,
+    setup: () => `${install}${wiring}`,
   };
 }
