@@ -32,7 +32,6 @@ function toHost(domain: string): string {
   return new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`).hostname;
 }
 
-/** The host the Weglot dashboard shows: the production one, else the first. */
 function currentHost(hosts: ConnectHost[]): ConnectHost | undefined {
   return hosts.find(({ websiteEnvironment }) => "PRODUCTION" === websiteEnvironment) ?? hosts[0];
 }

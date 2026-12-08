@@ -160,7 +160,6 @@ export async function claimProject(apiBaseUrl: string, apiKey: string, email: st
   });
 }
 
-/** Created on the project of the key, which must have the connect:setup scope. */
 export async function createConnectHost(apiBaseUrl: string, apiKey: string, host: string): Promise<{ uuid: string }> {
   return (await request(`${apiBaseUrl}/projects/connect-hosts`, {
     method: "POST",
@@ -184,7 +183,6 @@ export async function updateConnectHost(
   });
 }
 
-/** Registers the site on the Connect gateway; `cname` is the target of every subdomain. */
 export async function finalizeConnectHost(apiBaseUrl: string, apiKey: string, uuid: string): Promise<{ cname: string | null }> {
   return (await request(`${apiBaseUrl}/connect-hosts/${uuid}/finalize-setup`, {
     method: "POST",
@@ -193,12 +191,10 @@ export async function finalizeConnectHost(apiBaseUrl: string, apiKey: string, uu
   })) as { cname: string | null };
 }
 
-/** The site of an already finalized host, read from the Connect gateway. */
 export async function fetchConnectSite(apiBaseUrl: string, apiKey: string, uuid: string): Promise<{ cname: string | null }> {
   return (await request(`${apiBaseUrl}/connect-hosts/${uuid}/status`, { headers: keyHeaders(apiKey) })) as { cname: string | null };
 }
 
-/** A bare array: `member` only wraps collections in JSON-LD. */
 export async function fetchConnectHosts(apiBaseUrl: string, apiKey: string): Promise<ConnectHost[]> {
   return (await request(`${apiBaseUrl}/projects/connect-hosts`, { headers: keyHeaders(apiKey) })) as ConnectHost[];
 }
