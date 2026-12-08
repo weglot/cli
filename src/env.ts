@@ -22,6 +22,18 @@ export function readApiKey(cwd: string): string | null {
   return process.env[KEY] || parse(readIfExists(join(cwd, ".env")) ?? "")[KEY] || null;
 }
 
+export function requireApiKey(cwd: string): string {
+  const apiKey = readApiKey(cwd);
+  if (!apiKey) {
+    throw new CliError(
+      "invalid_input",
+      "No WEGLOT_API_KEY in the environment or in .env.",
+      "Run `npx @weglot/cli init` first, from the root of your app.",
+    );
+  }
+  return apiKey;
+}
+
 /** Status of `git <args>` in cwd, or null when git is missing. */
 function gitStatus(cwd: string, args: string[]): number | null {
   try {

@@ -1,5 +1,5 @@
 import type { claimProject, fetchProjectApiBaseUrl } from "../api";
-import { readApiKey } from "../env";
+import { requireApiKey } from "../env";
 import { CliError, type CommandResult } from "../output";
 import type { Prompt } from "../prompt";
 
@@ -13,14 +13,7 @@ export type ClaimDeps = {
 };
 
 export async function claim(flags: ClaimFlags, deps: ClaimDeps): Promise<CommandResult> {
-  const apiKey = readApiKey(deps.cwd);
-  if (!apiKey) {
-    throw new CliError(
-      "invalid_input",
-      "No WEGLOT_API_KEY in the environment or in .env.",
-      "Run `npx @weglot/cli init` first, from the root of your app.",
-    );
-  }
+  const apiKey = requireApiKey(deps.cwd);
 
   const email = flags.email ?? (await deps.prompt.ask("Your email?", "you@example.com"));
   if (!email) {

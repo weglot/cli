@@ -1,7 +1,20 @@
 import { createRequire } from "node:module";
 import { Command, CommanderError, Option } from "commander";
-import { claimProject, createSandbox, fetchDeployments, fetchLanguages, fetchProjectApiBaseUrl } from "./api";
+import {
+  claimProject,
+  createConnectHost,
+  createSandbox,
+  fetchConnectHosts,
+  fetchConnectSite,
+  fetchDeployments,
+  fetchLanguages,
+  fetchProjectApiBaseUrl,
+  fetchProjectSettings,
+  finalizeConnectHost,
+  updateConnectHost,
+} from "./api";
 import { type ClaimFlags, claim } from "./commands/claim";
+import { type ConnectFlags, connect } from "./commands/connect";
 import { type InitFlags, init } from "./commands/init";
 import { TECHNOLOGIES } from "./technologies";
 import { CliError, type CommandResult, render } from "./output";
@@ -64,6 +77,24 @@ export async function main(
     .option("--email <email>", "Your email")
     .action((flags: ClaimFlags & OutputFlags) =>
       run(() => claim(flags, { claimProject, fetchProjectApiBaseUrl, prompt: promptFor(flags), cwd: process.cwd() })),
+    );
+
+  command("connect", "Serve the translations on subdomains of your website, with Weglot Connect")
+    .option("--domain <domain>", "The domain your website is served on, e.g. www.example.com")
+    .option("--check", "Check whether the translated subdomains are live")
+    .action((flags: ConnectFlags & OutputFlags) =>
+      run(() =>
+        connect(flags, {
+          fetchProjectSettings,
+          fetchConnectHosts,
+          createConnectHost,
+          updateConnectHost,
+          finalizeConnectHost,
+          fetchConnectSite,
+          prompt: promptFor(flags),
+          cwd: process.cwd(),
+        }),
+      ),
     );
 
   try {

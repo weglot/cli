@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CliError } from "./output";
-import { claimProject, createSandbox, fetchDeployments, fetchLanguages, fetchProjectApiBaseUrl } from "./api";
+import {
+  claimProject,
+  createConnectHost,
+  createSandbox,
+  fetchDeployments,
+  fetchLanguages,
+  fetchProjectApiBaseUrl,
+  finalizeConnectHost,
+  fetchConnectHosts,
+  updateConnectHost,
+} from "./api";
 
 const API = "https://eu.api.weglot.com";
 
@@ -152,5 +162,59 @@ describe("claimProject", () => {
 
     expect(error).toMatchObject({ code: "already_claimed", exitCode: 1, message: "This project has already been claimed." });
     expect(error.next).toMatch(/inbox/i);
+  });
+});
+
+describe("Connect", () => {
+  it("creates the host on the project of the key", async () => {
+    const fetchMock = respond(201, { uuid: "host-1" });
+
+    expect(await createConnectHost(API, "sk_1", "www.acme.com")).toMatchObject({ uuid: "host-1" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/projects/connect-hosts`);
+    expect((init.headers as Record<string, string>).Authorization).toBe("Key sk_1");
+    expect(JSON.parse(init.body as string)).toEqual({ host: "www.acme.com", websiteEnvironment: "PRODUCTION" });
+  });
+
+  it("names --domain when the host is rejected", async () => {
+    respond(422, { violations: [{ propertyPath: "host", message: "This value is already used." }] });
+
+    const error = await failure(createConnectHost(API, "sk_1", "acme.com"));
+
+    expect(error).toMatchObject({ code: "invalid_input", message: "--domain: This value is already used." });
+  });
+
+  it("lists the hosts of the project of the key", async () => {
+    const fetchMock = respond(200, [{ uuid: "host-1" }]);
+
+    expect(await fetchConnectHosts(API, "sk_1")).toMatchObject([{ uuid: "host-1" }]);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/projects/connect-hosts`);
+    expect((init.headers as Record<string, string>).Authorization).toBe("Key sk_1");
+  });
+
+  it("merge-patches the domain and its subdomains", async () => {
+    const fetchMock = respond(200, {});
+    const destinations = [{ languagePair: "/language-pairs/p", host: "fr.acme.com" }];
+
+    await updateConnectHost(API, "sk_1", "host-1", "acme.com", destinations);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/connect-hosts/host-1`);
+    expect(init.method).toBe("PATCH");
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/merge-patch+json");
+    expect(JSON.parse(init.body as string)).toEqual({
+      host: "acme.com",
+      integrationType: "SUBDOMAIN",
+      connectHostDestinations: destinations,
+    });
+  });
+
+  it("reports a finalization conflict as such, not as a claimed project", async () => {
+    respond(409, { detail: "This domain is already used by another project." });
+
+    const error = await failure(finalizeConnectHost(API, "sk_1", "host-1"));
+
+    expect(error).toMatchObject({ code: "conflict", message: "This domain is already used by another project." });
   });
 });

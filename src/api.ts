@@ -3,6 +3,16 @@ import type { Technology } from "./technologies";
 
 export type Deployment = { id: string; name: string; apiBaseUrl: string };
 export type Language = { code: string; name: string };
+type ProjectSettings = { api_base_url: string; languages: { uuid: string; language_to: string }[] };
+type ConnectDestination = { languagePair: string; host: string };
+export type ConnectHost = {
+  uuid: string;
+  host: string;
+  websiteEnvironment: string | null;
+  siteId: string | null;
+  status: string;
+  connectHostDestinations: { host: string; dnsSet: boolean; certificateState: string | null }[];
+};
 
 const DEFAULT_ACCOUNT_URL = "https://account.api.weglot.com";
 const DEFAULT_SETTINGS_URL = "https://api.weglot.com/project-settings";
@@ -13,6 +23,7 @@ const FLAG_BY_FIELD: Record<string, string> = {
   sourceLanguage: "--source",
   targetLanguage: "--target",
   email: "--email",
+  host: "--domain",
 };
 
 type Violation = { propertyPath?: string; message?: string };
@@ -48,12 +59,11 @@ async function request(url: string, init: RequestInit = {}): Promise<unknown> {
   if (422 === response.status) {
     throw invalidInput(errorBody.violations ?? [], serverMessage);
   }
-  // Only a claim conflicts: the workspace already has an owner or a pending owner invitation.
   if (409 === response.status) {
     throw new CliError(
-      "already_claimed",
-      serverMessage ?? "This project has already been claimed.",
-      "The owner invitation was already sent: check the inbox it went to, or ask the person who claimed it.",
+      "conflict",
+      serverMessage ?? "Weglot refused the request: it conflicts with the current state.",
+      "Read the error above, fix it, then retry.",
     );
   }
   if (429 === response.status) {
@@ -115,22 +125,81 @@ export async function createSandbox(
   })) as { publicKey: string; secretKey: string };
 }
 
-/** The project's own API host, from its public settings. */
-export async function fetchProjectApiBaseUrl(apiKey: string): Promise<string> {
-  const settings = (await request(
-    `${process.env.WEGLOT_SETTINGS_URL || DEFAULT_SETTINGS_URL}?api_key=${encodeURIComponent(apiKey)}`,
-    { headers: { Authorization: `Key ${apiKey}` } },
-  )) as { api_base_url: string };
-  return settings.api_base_url;
+function keyHeaders(apiKey: string, contentType?: string): Record<string, string> {
+  return { ...(contentType && { "Content-Type": contentType }), Authorization: `Key ${apiKey}` };
 }
 
-export async function claimProject(apiBaseUrl: string, apiKey: string, email: string): Promise<void> {
-  await request(
-    `${apiBaseUrl}/projects/claim`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Key ${apiKey}` },
-      body: JSON.stringify({ email }),
-    },
-  );
+/** The project's own API host and language pairs, from its public settings. */
+export async function fetchProjectSettings(apiKey: string): Promise<ProjectSettings> {
+  return (await request(
+    `${process.env.WEGLOT_SETTINGS_URL || DEFAULT_SETTINGS_URL}?api_key=${encodeURIComponent(apiKey)}`,
+    { headers: keyHeaders(apiKey) },
+  )) as ProjectSettings;
 }
+
+export async function fetchProjectApiBaseUrl(apiKey: string): Promise<string> {
+  return (await fetchProjectSettings(apiKey)).api_base_url;
+}
+
+
+export async function claimProject(apiBaseUrl: string, apiKey: string, email: string): Promise<void> {
+  await request(`${apiBaseUrl}/projects/claim`, {
+    method: "POST",
+    headers: keyHeaders(apiKey, "application/json"),
+    body: JSON.stringify({ email }),
+  }).catch((error: unknown) => {
+    // The workspace already has an owner or a pending owner invitation.
+    if (error instanceof CliError && "conflict" === error.code) {
+      throw new CliError(
+        "already_claimed",
+        error.message,
+        "The owner invitation was already sent: check the inbox it went to, or ask the person who claimed it.",
+      );
+    }
+    throw error;
+  });
+}
+
+/** Created on the project of the key, which must have the connect:setup scope. */
+export async function createConnectHost(apiBaseUrl: string, apiKey: string, host: string): Promise<{ uuid: string }> {
+  return (await request(`${apiBaseUrl}/projects/connect-hosts`, {
+    method: "POST",
+    headers: keyHeaders(apiKey, "application/json"),
+    body: JSON.stringify({ host, websiteEnvironment: "PRODUCTION" }),
+  })) as { uuid: string };
+}
+
+/** One subdomain per language pair of the project: Weglot refuses a partial set. */
+export async function updateConnectHost(
+  apiBaseUrl: string,
+  apiKey: string,
+  uuid: string,
+  host: string,
+  destinations: ConnectDestination[],
+): Promise<void> {
+  await request(`${apiBaseUrl}/connect-hosts/${uuid}`, {
+    method: "PATCH",
+    headers: keyHeaders(apiKey, "application/merge-patch+json"),
+    body: JSON.stringify({ host, integrationType: "SUBDOMAIN", connectHostDestinations: destinations }),
+  });
+}
+
+/** Registers the site on the Connect gateway; `cname` is the target of every subdomain. */
+export async function finalizeConnectHost(apiBaseUrl: string, apiKey: string, uuid: string): Promise<{ cname: string | null }> {
+  return (await request(`${apiBaseUrl}/connect-hosts/${uuid}/finalize-setup`, {
+    method: "POST",
+    headers: keyHeaders(apiKey, "application/json"),
+    body: "{}",
+  })) as { cname: string | null };
+}
+
+/** The site of an already finalized host, read from the Connect gateway. */
+export async function fetchConnectSite(apiBaseUrl: string, apiKey: string, uuid: string): Promise<{ cname: string | null }> {
+  return (await request(`${apiBaseUrl}/connect-hosts/${uuid}/status`, { headers: keyHeaders(apiKey) })) as { cname: string | null };
+}
+
+/** A bare array: `member` only wraps collections in JSON-LD. */
+export async function fetchConnectHosts(apiBaseUrl: string, apiKey: string): Promise<ConnectHost[]> {
+  return (await request(`${apiBaseUrl}/projects/connect-hosts`, { headers: keyHeaders(apiKey) })) as ConnectHost[];
+}
+

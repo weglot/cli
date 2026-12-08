@@ -8,16 +8,17 @@ async function run(argv: string[]): Promise<{ exitCode: number; output: string }
 }
 
 describe("main", () => {
-  it("lists both commands on --help", async () => {
+  it("lists the commands on --help", async () => {
     const { exitCode, output } = await run(["--help"]);
 
     expect(exitCode).toBe(0);
-    expect(output).toMatch(/init[\s\S]*claim/);
+    expect(output).toMatch(/init[\s\S]*claim[\s\S]*connect/);
   });
 
   it("lists the options of a command", async () => {
     expect((await run(["init", "--help"])).output).toContain("--deployment <id>");
     expect((await run(["claim", "--help"])).output).toContain("--email <email>");
+    expect((await run(["connect", "--help"])).output).toContain("--domain <domain>");
   });
 
   it("prints its version", async () => {

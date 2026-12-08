@@ -2,7 +2,8 @@
 
 Set up [Weglot](https://www.weglot.com) from your terminal. Try it on your app
 without a Weglot account: `init` creates a sandbox project and writes its key,
-`claim` makes it yours.
+`claim` makes it yours, `connect` serves the translations on subdomains of
+your website.
 
 Works with any web project. React 19 apps with Next.js, Vite or Webpack get
 [`@weglot/translate-react`](https://www.npmjs.com/package/@weglot/translate-react);
@@ -32,6 +33,23 @@ your email:
 npx @weglot/cli claim --email you@example.com
 ```
 
+## Serve the translations on subdomains
+
+Once your site is online, Weglot Connect serves each language on a subdomain,
+such as `fr.example.com`, without any change to your code:
+
+```bash
+npx @weglot/cli connect --domain www.example.com
+```
+
+`connect` prints one CNAME record per language to add at your DNS provider.
+Rerun it with another domain to replace the current one. Once the records are
+set, check that the subdomains are live:
+
+```bash
+npx @weglot/cli connect --check
+```
+
 ## For AI agents
 
 Run the commands non-interactively and read the JSON they print:
@@ -39,11 +57,14 @@ Run the commands non-interactively and read the JSON they print:
 ```bash
 npx @weglot/cli init --deployment <id> --source <code> --target <code> --json
 npx @weglot/cli claim --email <email> --json
+npx @weglot/cli connect --domain <domain> --json
+npx @weglot/cli connect --check --json
 ```
 
 - **Always ask the user** where to store their data (`--deployment`, it cannot
   be changed later) and for their email (`--email`). Never guess the email: the
-  first invitation locks the project.
+  first invitation locks the project. Ask for the domain too (`--domain`): the
+  translations are served on its subdomains.
 - Deployments: `eu` (Europe) or `us` (United States).
 - The languages may be inferred from the project (the layout's `lang`, the
   texts), if you tell the user what you picked.
@@ -69,7 +90,11 @@ weglot init
 weglot claim
   --email <email>     Your email
 
-Both: --yes (never prompt), --json (print one JSON object, never prompt)
+weglot connect
+  --domain <domain>   The domain your website is served on, e.g. www.example.com
+  --check             Check whether the translated subdomains are live
+
+All: --yes (never prompt), --json (print one JSON object, never prompt)
 ```
 
 ## Development

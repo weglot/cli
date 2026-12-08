@@ -1,0 +1,113 @@
+import type {
+  ConnectHost,
+  createConnectHost,
+  fetchConnectHosts,
+  fetchConnectSite,
+  fetchProjectSettings,
+  finalizeConnectHost,
+  updateConnectHost,
+} from "../api";
+import { requireApiKey } from "../env";
+import { CliError, type CommandResult } from "../output";
+import type { Prompt } from "../prompt";
+
+export type ConnectFlags = { domain?: string; check?: boolean };
+
+export type ConnectDeps = {
+  fetchProjectSettings: typeof fetchProjectSettings;
+  fetchConnectHosts: typeof fetchConnectHosts;
+  createConnectHost: typeof createConnectHost;
+  updateConnectHost: typeof updateConnectHost;
+  finalizeConnectHost: typeof finalizeConnectHost;
+  fetchConnectSite: typeof fetchConnectSite;
+  prompt: Prompt;
+  cwd: string;
+};
+
+const CHECK = "npx @weglot/cli connect --check";
+const LIVE_STATES = ["ISSUED", "IMPORTED"];
+
+function toHost(domain: string): string {
+  const trimmed = domain.trim().toLowerCase();
+  return new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`).hostname;
+}
+
+/** The host the Weglot dashboard shows: the production one, else the first. */
+function currentHost(hosts: ConnectHost[]): ConnectHost | undefined {
+  return hosts.find(({ websiteEnvironment }) => "PRODUCTION" === websiteEnvironment) ?? hosts[0];
+}
+
+function check(host: ConnectHost | undefined): CommandResult {
+  if (!host) {
+    throw new CliError(
+      "invalid_input",
+      "Connect is not set up on this project.",
+      "Run `npx @weglot/cli connect --domain <domain>` first.",
+    );
+  }
+
+  const subdomains = host.connectHostDestinations.map((destination) => destination.host);
+  const pending = host.connectHostDestinations
+    .filter(({ dnsSet, certificateState }) => !dnsSet || !certificateState || !LIVE_STATES.includes(certificateState))
+    .map((destination) => destination.host);
+  const connected = "CONNECTED" === host.status;
+  const data = { host: host.host, connected, pending };
+
+  return connected
+    ? { message: `Your translated site is live on ${subdomains.join(", ")}.`, next: "Open a translated subdomain to see it.", data }
+    : {
+        message: `Not live yet. Waiting for the DNS record or the certificate of ${pending.join(", ")}.`,
+        next: `DNS changes can take a while to propagate: check that the CNAME records are set, then rerun: ${CHECK}`,
+        data,
+      };
+}
+
+export async function connect(flags: ConnectFlags, deps: ConnectDeps): Promise<CommandResult> {
+  const apiKey = requireApiKey(deps.cwd);
+
+  if (flags.check) {
+    const { api_base_url } = await deps.fetchProjectSettings(apiKey);
+    return check(currentHost(await deps.fetchConnectHosts(api_base_url, apiKey)));
+  }
+
+  const domain = flags.domain ?? (await deps.prompt.ask("Domain of your website?", "www.example.com"));
+  if (!domain) {
+    throw new CliError(
+      "invalid_input",
+      "Missing --domain.",
+      "Ask the user for the domain their website is served on, then pass it with --domain. Never guess it: Weglot serves the translations on its subdomains.",
+    );
+  }
+
+  const host = toHost(domain);
+  const { api_base_url: apiBaseUrl, languages } = await deps.fetchProjectSettings(apiKey);
+  const rootDomain = host.replace(/^www\./, "");
+  const destinations = languages.map(({ uuid, language_to }) => ({
+    languagePair: `/language-pairs/${uuid}`,
+    host: `${language_to}.${rootDomain}`,
+  }));
+
+  // As the dashboard does, a project has one host: a new domain replaces the current one,
+  // and a rerun finishes a setup that failed halfway.
+  const existing = currentHost(await deps.fetchConnectHosts(apiBaseUrl, apiKey));
+  const uuid = existing?.uuid ?? (await deps.createConnectHost(apiBaseUrl, apiKey, host)).uuid;
+  await deps.updateConnectHost(apiBaseUrl, apiKey, uuid, host, destinations);
+  // Weglot refuses to finalize a host twice: one already on the gateway gives its DNS target.
+  const { cname } = existing?.siteId
+    ? await deps.fetchConnectSite(apiBaseUrl, apiKey, uuid)
+    : await deps.finalizeConnectHost(apiBaseUrl, apiKey, uuid);
+
+  if (!cname) {
+    throw new CliError("server_error", "Weglot set Connect up but returned no DNS target.", `Retry in a few minutes with: ${CHECK}`);
+  }
+
+  const records = destinations.map((destination) => ({ type: "CNAME", name: destination.host, value: cname }));
+
+  return {
+    message: `Connect is set up on ${host}. Add these DNS records at the DNS provider of ${rootDomain}:\n\n${records
+      .map(({ type, name, value }) => `${type}  ${name}  ->  ${value}`)
+      .join("\n")}`,
+    next: `Add the records above (ask the user to, if you cannot reach their DNS provider), then run: ${CHECK}`,
+    data: { host, records },
+  };
+}
