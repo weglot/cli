@@ -4,6 +4,7 @@ import {
   claimProject,
   createConnectHost,
   createSandbox,
+  deleteConnectHost,
   fetchDeployments,
   fetchLanguages,
   fetchProjectApiBaseUrl,
@@ -208,6 +209,18 @@ describe("Connect", () => {
       integrationType: "SUBDOMAIN",
       connectHostDestinations: destinations,
     });
+  });
+
+  it("deletes the host with the key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await deleteConnectHost(API, "sk_1", "host-1");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/connect-hosts/host-1`);
+    expect(init.method).toBe("DELETE");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Key sk_1");
   });
 
   it("reports a finalization conflict as such, not as a claimed project", async () => {

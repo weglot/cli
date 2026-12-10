@@ -25,6 +25,7 @@ export type ConnectDeps = {
 };
 
 const CHECK = "npx @weglot/cli connect --check";
+const SEE_LIVE = `See whether its subdomains are live with: ${CHECK}`;
 const LIVE_STATES = ["ISSUED", "IMPORTED"];
 
 function toHost(domain: string): string {
@@ -61,11 +62,9 @@ function check(host: ConnectHost | undefined): CommandResult {
       };
 }
 
-async function confirmReplace(current: string, host: string, flags: ConnectFlags, prompt: Prompt): Promise<void> {
-  if (flags.yes) {
-    return;
-  }
-  const answer = await prompt.choose(`Replace ${current} with ${host}? The translated subdomains of ${current} stop working.`, [
+async function confirmReplace(current: string, host: string, prompt: Prompt): Promise<void> {
+  const consequence = `The translated subdomains of ${current} stop working.`;
+  const answer = await prompt.choose(`Replace ${current} with ${host}? ${consequence}`, [
     { value: "replace", label: `Replace with ${host}` },
     { value: "keep", label: `Keep ${current}` },
   ]);
@@ -73,11 +72,11 @@ async function confirmReplace(current: string, host: string, flags: ConnectFlags
     throw new CliError(
       "invalid_input",
       `Connect is already set up on ${current}.`,
-      `Replacing it with ${host} stops the translated subdomains of ${current}. Ask the user, then rerun with --yes.`,
+      `Replacing it with ${host}: ${consequence} Ask the user, then rerun with --yes.`,
     );
   }
   if ("keep" === answer) {
-    throw new CliError("cancelled", `Kept ${current}.`, `See whether its subdomains are live with: ${CHECK}`);
+    throw new CliError("cancelled", `Kept ${current}.`, SEE_LIVE);
   }
 }
 
@@ -107,17 +106,19 @@ export async function connect(flags: ConnectFlags, deps: ConnectDeps): Promise<C
   }));
 
   // A finalized host cannot change: a new domain replaces it, as the dashboard does.
-  let existing = currentHost(await deps.fetchConnectHosts(apiBaseUrl, apiKey));
+  const existing = currentHost(await deps.fetchConnectHosts(apiBaseUrl, apiKey));
   if (existing?.siteId) {
     if (existing.host === host) {
-      throw new CliError("invalid_input", `Connect is already set up on ${host}.`, `See whether its subdomains are live with: ${CHECK}`);
+      throw new CliError("invalid_input", `Connect is already set up on ${host}.`, SEE_LIVE);
     }
-    await confirmReplace(existing.host, host, flags, deps.prompt);
+    if (!flags.yes) {
+      await confirmReplace(existing.host, host, deps.prompt);
+    }
     await deps.deleteConnectHost(apiBaseUrl, apiKey, existing.uuid);
-    existing = undefined;
   }
 
-  const uuid = existing?.uuid ?? (await deps.createConnectHost(apiBaseUrl, apiKey, host)).uuid;
+  const reusable = existing?.siteId ? undefined : existing;
+  const uuid = reusable?.uuid ?? (await deps.createConnectHost(apiBaseUrl, apiKey, host)).uuid;
   await deps.updateConnectHost(apiBaseUrl, apiKey, uuid, host, destinations);
   const { cname } = await deps.finalizeConnectHost(apiBaseUrl, apiKey, uuid);
 

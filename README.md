@@ -96,7 +96,7 @@ weglot connect
   --domain <domain>   The domain your website is served on, e.g. www.example.com
   --check             Check whether the translated subdomains are live
 
-All: --yes (never prompt), --json (print one JSON object, never prompt)
+All: --yes (never prompt, confirm any replacement), --json (print one JSON object, never prompt)
 ```
 
 ## Development

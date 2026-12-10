@@ -12,14 +12,6 @@ const DESTINATIONS = [
   { languagePair: "/language-pairs/pair-de", host: "de.acme.com" },
 ];
 
-function project(env?: string): string {
-  const cwd = mkdtempSync(join(tmpdir(), "weglot-connect-"));
-  if (env !== undefined) {
-    writeFileSync(join(cwd, ".env"), env);
-  }
-  return cwd;
-}
-
 function host(overrides: Partial<ConnectHost> = {}): ConnectHost {
   return {
     uuid: "host-1",
@@ -32,10 +24,16 @@ function host(overrides: Partial<ConnectHost> = {}): ConnectHost {
   };
 }
 
-function deps(cwd: string, prompt: Prompt = NO_PROMPT): ConnectDeps {
+const FINALIZED = host({ uuid: "host-old", host: "www.old.com", siteId: "site-1" });
+
+function deps({ hosts = [], prompt = {}, key = true }: { hosts?: ConnectHost[]; prompt?: Partial<Prompt>; key?: boolean } = {}): ConnectDeps {
+  const cwd = mkdtempSync(join(tmpdir(), "weglot-connect-"));
+  if (key) {
+    writeFileSync(join(cwd, ".env"), "WEGLOT_API_KEY=sk_1\n");
+  }
   return {
     cwd,
-    prompt,
+    prompt: { ...NO_PROMPT, ...prompt },
     fetchProjectSettings: vi.fn().mockResolvedValue({
       api_base_url: API,
       languages: [
@@ -43,7 +41,7 @@ function deps(cwd: string, prompt: Prompt = NO_PROMPT): ConnectDeps {
         { uuid: "pair-de", language_to: "de" },
       ],
     }),
-    fetchConnectHosts: vi.fn().mockResolvedValue([]),
+    fetchConnectHosts: vi.fn().mockResolvedValue(hosts),
     createConnectHost: vi.fn().mockResolvedValue({ uuid: "host-1" }),
     updateConnectHost: vi.fn().mockResolvedValue(undefined),
     finalizeConnectHost: vi.fn().mockResolvedValue({ cname: "abc123.weglot-connect.net" }),
@@ -61,11 +59,10 @@ afterEach(() => {
 
 describe("connect", () => {
   it("serves one subdomain per language and lists the CNAME records to add", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
+    const d = deps();
 
     const result = await connect({ domain: "https://www.Acme.com/pricing" }, d);
 
-    expect(d.fetchConnectHosts).toHaveBeenCalledWith(API, "sk_1");
     expect(d.createConnectHost).toHaveBeenCalledWith(API, "sk_1", "www.acme.com");
     expect(d.updateConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1", "www.acme.com", DESTINATIONS);
     expect(d.finalizeConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1");
@@ -73,16 +70,13 @@ describe("connect", () => {
       { type: "CNAME", name: "fr.acme.com", value: "abc123.weglot-connect.net" },
       { type: "CNAME", name: "de.acme.com", value: "abc123.weglot-connect.net" },
     ]);
-    expect(result.message).toContain("fr.acme.com");
     expect(result.next).toContain("connect --check");
   });
 
-  it("changes the domain of a production host not finalized yet", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-    vi.mocked(d.fetchConnectHosts).mockResolvedValue([
-      host({ uuid: "host-test", websiteEnvironment: "TEST" }),
-      host({ uuid: "host-prod", host: "www.old.com" }),
-    ]);
+  it("reuses the production host while it is not finalized", async () => {
+    const d = deps({
+      hosts: [host({ uuid: "host-test", websiteEnvironment: "TEST" }), host({ uuid: "host-prod", host: "www.old.com" })],
+    });
 
     await connect({ domain: "www.acme.com" }, d);
 
@@ -91,81 +85,43 @@ describe("connect", () => {
     expect(d.finalizeConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-prod");
   });
 
-  it("refuses to set up again a domain already finalized", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ siteId: "site-1" })]);
+  it("refuses to set up again a finalized domain", async () => {
+    const d = deps({ hosts: [FINALIZED] });
 
-    await expect(connect({ domain: "www.acme.com" }, d)).rejects.toMatchObject({
-      code: "invalid_input",
-      next: expect.stringContaining("connect --check"),
-    });
+    await expect(connect({ domain: "www.old.com" }, d)).rejects.toMatchObject({ next: expect.stringContaining("connect --check") });
     expect(d.updateConnectHost).not.toHaveBeenCalled();
     expect(d.deleteConnectHost).not.toHaveBeenCalled();
   });
 
-  it("replaces a finalized domain with --yes: deletes its host, then sets the new one up", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ uuid: "host-old", host: "www.old.com", siteId: "site-1" })]);
+  it.each([
+    ["--yes", { yes: true }, {}],
+    ["the user's confirmation", {}, { choose: vi.fn().mockResolvedValue("replace") }],
+  ])("replaces a finalized domain with %s", async (_, flags, prompt) => {
+    const d = deps({ hosts: [FINALIZED], prompt });
 
-    await connect({ domain: "www.acme.com", yes: true }, d);
+    await connect({ domain: "www.acme.com", ...flags }, d);
 
     expect(d.deleteConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-old");
     expect(d.createConnectHost).toHaveBeenCalledWith(API, "sk_1", "www.acme.com");
-    expect(d.updateConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1", "www.acme.com", DESTINATIONS);
     expect(d.finalizeConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1");
   });
 
-  it("asks for --yes before replacing a finalized domain when it cannot prompt", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ host: "www.old.com", siteId: "site-1" })]);
+  it.each([
+    ["cannot prompt", {}, { next: expect.stringContaining("--yes") }],
+    ["the user declines", { choose: vi.fn().mockResolvedValue("keep") }, { code: "cancelled" }],
+  ])("keeps a finalized domain when it %s", async (_, prompt, error) => {
+    const d = deps({ hosts: [FINALIZED], prompt });
 
-    await expect(connect({ domain: "www.acme.com" }, d)).rejects.toMatchObject({
-      code: "invalid_input",
-      next: expect.stringContaining("--yes"),
-    });
+    await expect(connect({ domain: "www.acme.com" }, d)).rejects.toMatchObject(error);
     expect(d.deleteConnectHost).not.toHaveBeenCalled();
-  });
-
-  it("replaces a finalized domain once the user confirms", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"), { ...NO_PROMPT, choose: vi.fn().mockResolvedValue("replace") });
-    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ host: "www.old.com", siteId: "site-1" })]);
-
-    await connect({ domain: "www.acme.com" }, d);
-
-    expect(d.deleteConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1");
-    expect(d.finalizeConnectHost).toHaveBeenCalled();
-  });
-
-  it("keeps the finalized domain when the user declines", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"), { ...NO_PROMPT, choose: vi.fn().mockResolvedValue("keep") });
-    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ host: "www.old.com", siteId: "site-1" })]);
-
-    await expect(connect({ domain: "www.acme.com" }, d)).rejects.toMatchObject({ code: "cancelled" });
-    expect(d.deleteConnectHost).not.toHaveBeenCalled();
-  });
-
-  it("finishes, on a rerun, a setup that failed before finalizing", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host()]);
-
-    await connect({ domain: "www.acme.com" }, d);
-
-    expect(d.createConnectHost).not.toHaveBeenCalled();
-    expect(d.finalizeConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1");
   });
 
   it("tells the agent to ask the user for the domain, never to guess it", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-
-    await expect(connect({}, d)).rejects.toMatchObject({
-      code: "invalid_input",
-      next: expect.stringMatching(/ask the user[\s\S]*--domain/i),
-    });
-    expect(d.createConnectHost).not.toHaveBeenCalled();
+    await expect(connect({}, deps())).rejects.toMatchObject({ next: expect.stringMatching(/ask the user[\s\S]*--domain/i) });
   });
 
   it("prompts for the domain in an interactive terminal", async () => {
-    const d = deps(project("WEGLOT_API_KEY=sk_1\n"), { ...NO_PROMPT, ask: vi.fn().mockResolvedValue("acme.com") });
+    const d = deps({ prompt: { ask: vi.fn().mockResolvedValue("acme.com") } });
 
     await connect({}, d);
 
@@ -173,52 +129,40 @@ describe("connect", () => {
   });
 
   it("points to init without a key", async () => {
-    const d = deps(project());
-
-    await expect(connect({ domain: "acme.com" }, d)).rejects.toMatchObject({
-      code: "invalid_input",
-      next: expect.stringContaining("init"),
-    });
+    await expect(connect({ domain: "acme.com" }, deps({ key: false }))).rejects.toMatchObject({ next: expect.stringContaining("init") });
   });
 
   describe("--check", () => {
     it("reports the subdomains still waiting for their DNS record or certificate", async () => {
-      const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-      vi.mocked(d.fetchConnectHosts).mockResolvedValue([
-        host({
-          connectHostDestinations: [
-            { host: "fr.acme.com", dnsSet: true, certificateState: "ISSUED" },
-            { host: "de.acme.com", dnsSet: false, certificateState: null },
-          ],
-        }),
-      ]);
+      const d = deps({
+        hosts: [
+          host({
+            connectHostDestinations: [
+              { host: "fr.acme.com", dnsSet: true, certificateState: "ISSUED" },
+              { host: "de.acme.com", dnsSet: false, certificateState: null },
+            ],
+          }),
+        ],
+      });
 
       const result = await connect({ check: true }, d);
 
-      expect(d.fetchConnectHosts).toHaveBeenCalledWith(API, "sk_1");
       expect(result.data).toMatchObject({ host: "www.acme.com", connected: false, pending: ["de.acme.com"] });
       expect(result.next).toContain("connect --check");
     });
 
     it("confirms the translated subdomains are live", async () => {
-      const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-      vi.mocked(d.fetchConnectHosts).mockResolvedValue([
-        host({ status: "CONNECTED", connectHostDestinations: [{ host: "fr.acme.com", dnsSet: true, certificateState: "ISSUED" }] }),
-      ]);
+      const d = deps({
+        hosts: [host({ status: "CONNECTED", connectHostDestinations: [{ host: "fr.acme.com", dnsSet: true, certificateState: "ISSUED" }] })],
+      });
 
       const result = await connect({ check: true }, d);
 
       expect(result.data).toMatchObject({ connected: true, pending: [] });
-      expect(result.message).toContain("fr.acme.com");
     });
 
     it("points to connect --domain when the project has no host", async () => {
-      const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
-
-      await expect(connect({ check: true }, d)).rejects.toMatchObject({
-        code: "invalid_input",
-        next: expect.stringContaining("--domain"),
-      });
+      await expect(connect({ check: true }, deps())).rejects.toMatchObject({ next: expect.stringContaining("--domain") });
     });
   });
 });

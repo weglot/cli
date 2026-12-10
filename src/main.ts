@@ -56,7 +56,7 @@ export async function main(
     program
       .command(name)
       .description(description)
-      .option("--yes", "Never prompt")
+      .option("--yes", "Never prompt, and confirm any replacement")
       .option("--json", "Print one JSON object, never prompt");
 
   command("init", "Create a Weglot sandbox project without an account and write its key to .env")
