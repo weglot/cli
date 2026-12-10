@@ -43,8 +43,9 @@ npx @weglot/cli connect --domain www.example.com
 ```
 
 `connect` prints one CNAME record per language to add at your DNS provider.
-Rerun it with another domain to replace the current one. Once the records are
-set, check that the subdomains are live:
+Run it with another domain to replace the current one: it asks first, since
+the subdomains of the current domain stop working (`--yes` skips the question).
+Once the records are set, check that the subdomains are live:
 
 ```bash
 npx @weglot/cli connect --check
@@ -64,7 +65,8 @@ npx @weglot/cli connect --check --json
 - **Always ask the user** where to store their data (`--deployment`, it cannot
   be changed later) and for their email (`--email`). Never guess the email: the
   first invitation locks the project. Ask for the domain too (`--domain`): the
-  translations are served on its subdomains.
+  translations are served on its subdomains. Replacing a domain already set up
+  needs `--yes`: ask the user first.
 - Deployments: `eu` (Europe) or `us` (United States).
 - The languages may be inferred from the project (the layout's `lang`, the
   texts), if you tell the user what you picked.

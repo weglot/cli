@@ -191,8 +191,8 @@ export async function finalizeConnectHost(apiBaseUrl: string, apiKey: string, uu
   })) as { cname: string | null };
 }
 
-export async function fetchConnectSite(apiBaseUrl: string, apiKey: string, uuid: string): Promise<{ cname: string | null }> {
-  return (await request(`${apiBaseUrl}/connect-hosts/${uuid}/status`, { headers: keyHeaders(apiKey) })) as { cname: string | null };
+export async function deleteConnectHost(apiBaseUrl: string, apiKey: string, uuid: string): Promise<void> {
+  await request(`${apiBaseUrl}/connect-hosts/${uuid}`, { method: "DELETE", headers: keyHeaders(apiKey) });
 }
 
 export async function fetchConnectHosts(apiBaseUrl: string, apiKey: string): Promise<ConnectHost[]> {

@@ -47,7 +47,7 @@ function deps(cwd: string, prompt: Prompt = NO_PROMPT): ConnectDeps {
     createConnectHost: vi.fn().mockResolvedValue({ uuid: "host-1" }),
     updateConnectHost: vi.fn().mockResolvedValue(undefined),
     finalizeConnectHost: vi.fn().mockResolvedValue({ cname: "abc123.weglot-connect.net" }),
-    fetchConnectSite: vi.fn().mockResolvedValue({ cname: "abc123.weglot-connect.net" }),
+    deleteConnectHost: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -77,7 +77,7 @@ describe("connect", () => {
     expect(result.next).toContain("connect --check");
   });
 
-  it("replaces the domain of the production host, as the dashboard does", async () => {
+  it("changes the domain of a production host not finalized yet", async () => {
     const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
     vi.mocked(d.fetchConnectHosts).mockResolvedValue([
       host({ uuid: "host-test", websiteEnvironment: "TEST" }),
@@ -91,15 +91,57 @@ describe("connect", () => {
     expect(d.finalizeConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-prod");
   });
 
-  it("reads the DNS target of a host already on the gateway instead of finalizing it again", async () => {
+  it("refuses to set up again a domain already finalized", async () => {
     const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
     vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ siteId: "site-1" })]);
 
-    const result = await connect({ domain: "www.acme.com" }, d);
+    await expect(connect({ domain: "www.acme.com" }, d)).rejects.toMatchObject({
+      code: "invalid_input",
+      next: expect.stringContaining("connect --check"),
+    });
+    expect(d.updateConnectHost).not.toHaveBeenCalled();
+    expect(d.deleteConnectHost).not.toHaveBeenCalled();
+  });
 
-    expect(d.finalizeConnectHost).not.toHaveBeenCalled();
-    expect(d.fetchConnectSite).toHaveBeenCalledWith(API, "sk_1", "host-1");
-    expect(result.data?.records).toHaveLength(2);
+  it("replaces a finalized domain with --yes: deletes its host, then sets the new one up", async () => {
+    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
+    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ uuid: "host-old", host: "www.old.com", siteId: "site-1" })]);
+
+    await connect({ domain: "www.acme.com", yes: true }, d);
+
+    expect(d.deleteConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-old");
+    expect(d.createConnectHost).toHaveBeenCalledWith(API, "sk_1", "www.acme.com");
+    expect(d.updateConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1", "www.acme.com", DESTINATIONS);
+    expect(d.finalizeConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1");
+  });
+
+  it("asks for --yes before replacing a finalized domain when it cannot prompt", async () => {
+    const d = deps(project("WEGLOT_API_KEY=sk_1\n"));
+    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ host: "www.old.com", siteId: "site-1" })]);
+
+    await expect(connect({ domain: "www.acme.com" }, d)).rejects.toMatchObject({
+      code: "invalid_input",
+      next: expect.stringContaining("--yes"),
+    });
+    expect(d.deleteConnectHost).not.toHaveBeenCalled();
+  });
+
+  it("replaces a finalized domain once the user confirms", async () => {
+    const d = deps(project("WEGLOT_API_KEY=sk_1\n"), { ...NO_PROMPT, choose: vi.fn().mockResolvedValue("replace") });
+    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ host: "www.old.com", siteId: "site-1" })]);
+
+    await connect({ domain: "www.acme.com" }, d);
+
+    expect(d.deleteConnectHost).toHaveBeenCalledWith(API, "sk_1", "host-1");
+    expect(d.finalizeConnectHost).toHaveBeenCalled();
+  });
+
+  it("keeps the finalized domain when the user declines", async () => {
+    const d = deps(project("WEGLOT_API_KEY=sk_1\n"), { ...NO_PROMPT, choose: vi.fn().mockResolvedValue("keep") });
+    vi.mocked(d.fetchConnectHosts).mockResolvedValue([host({ host: "www.old.com", siteId: "site-1" })]);
+
+    await expect(connect({ domain: "www.acme.com" }, d)).rejects.toMatchObject({ code: "cancelled" });
+    expect(d.deleteConnectHost).not.toHaveBeenCalled();
   });
 
   it("finishes, on a rerun, a setup that failed before finalizing", async () => {

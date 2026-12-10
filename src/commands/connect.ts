@@ -1,8 +1,8 @@
 import type {
   ConnectHost,
   createConnectHost,
+  deleteConnectHost,
   fetchConnectHosts,
-  fetchConnectSite,
   fetchProjectSettings,
   finalizeConnectHost,
   updateConnectHost,
@@ -11,7 +11,7 @@ import { requireApiKey } from "../env";
 import { CliError, type CommandResult } from "../output";
 import type { Prompt } from "../prompt";
 
-export type ConnectFlags = { domain?: string; check?: boolean };
+export type ConnectFlags = { domain?: string; check?: boolean; yes?: boolean };
 
 export type ConnectDeps = {
   fetchProjectSettings: typeof fetchProjectSettings;
@@ -19,7 +19,7 @@ export type ConnectDeps = {
   createConnectHost: typeof createConnectHost;
   updateConnectHost: typeof updateConnectHost;
   finalizeConnectHost: typeof finalizeConnectHost;
-  fetchConnectSite: typeof fetchConnectSite;
+  deleteConnectHost: typeof deleteConnectHost;
   prompt: Prompt;
   cwd: string;
 };
@@ -61,6 +61,26 @@ function check(host: ConnectHost | undefined): CommandResult {
       };
 }
 
+async function confirmReplace(current: string, host: string, flags: ConnectFlags, prompt: Prompt): Promise<void> {
+  if (flags.yes) {
+    return;
+  }
+  const answer = await prompt.choose(`Replace ${current} with ${host}? The translated subdomains of ${current} stop working.`, [
+    { value: "replace", label: `Replace with ${host}` },
+    { value: "keep", label: `Keep ${current}` },
+  ]);
+  if (undefined === answer) {
+    throw new CliError(
+      "invalid_input",
+      `Connect is already set up on ${current}.`,
+      `Replacing it with ${host} stops the translated subdomains of ${current}. Ask the user, then rerun with --yes.`,
+    );
+  }
+  if ("keep" === answer) {
+    throw new CliError("cancelled", `Kept ${current}.`, `See whether its subdomains are live with: ${CHECK}`);
+  }
+}
+
 export async function connect(flags: ConnectFlags, deps: ConnectDeps): Promise<CommandResult> {
   const apiKey = requireApiKey(deps.cwd);
 
@@ -86,15 +106,20 @@ export async function connect(flags: ConnectFlags, deps: ConnectDeps): Promise<C
     host: `${language_to}.${rootDomain}`,
   }));
 
-  // As the dashboard does, a project has one host: a new domain replaces the current one,
-  // and a rerun finishes a setup that failed halfway.
-  const existing = currentHost(await deps.fetchConnectHosts(apiBaseUrl, apiKey));
+  // A finalized host cannot change: a new domain replaces it, as the dashboard does.
+  let existing = currentHost(await deps.fetchConnectHosts(apiBaseUrl, apiKey));
+  if (existing?.siteId) {
+    if (existing.host === host) {
+      throw new CliError("invalid_input", `Connect is already set up on ${host}.`, `See whether its subdomains are live with: ${CHECK}`);
+    }
+    await confirmReplace(existing.host, host, flags, deps.prompt);
+    await deps.deleteConnectHost(apiBaseUrl, apiKey, existing.uuid);
+    existing = undefined;
+  }
+
   const uuid = existing?.uuid ?? (await deps.createConnectHost(apiBaseUrl, apiKey, host)).uuid;
   await deps.updateConnectHost(apiBaseUrl, apiKey, uuid, host, destinations);
-  // Weglot refuses to finalize a host twice: one already on the gateway gives its DNS target.
-  const { cname } = existing?.siteId
-    ? await deps.fetchConnectSite(apiBaseUrl, apiKey, uuid)
-    : await deps.finalizeConnectHost(apiBaseUrl, apiKey, uuid);
+  const { cname } = await deps.finalizeConnectHost(apiBaseUrl, apiKey, uuid);
 
   if (!cname) {
     throw new CliError("server_error", "Weglot set Connect up but returned no DNS target.", `Retry in a few minutes with: ${CHECK}`);
