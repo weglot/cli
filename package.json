@@ -1,6 +1,6 @@
 {
   "name": "@weglot/cli",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "Set up Weglot from your terminal: create a sandbox project without an account, then claim it",
   "type": "module",
   "bin": {
