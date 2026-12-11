@@ -3,6 +3,7 @@ const EXIT_CODES = {
   invalid_key: 1,
   env_tracked: 1,
   already_claimed: 1,
+  conflict: 1,
   rate_limited: 2,
   server_error: 3,
   unexpected: 3,
