@@ -176,7 +176,8 @@ describe("fetchProjects", () => {
 
     expect(projects).toHaveLength(1);
     const request = fetchMock.mock.calls[0]?.[0] as Request;
-    expect(request.url).toBe("https://us.api.weglot.com/workspaces/w-2/projects");
+    // pagination=false so the whole list comes back, not just the first 30.
+    expect(request.url).toBe("https://us.api.weglot.com/workspaces/w-2/projects?pagination=false");
     expect(request.headers.get("Authorization")).toBe("Bearer at");
   });
 });

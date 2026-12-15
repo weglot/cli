@@ -19,6 +19,10 @@ export async function projectsList(deps: ProjectsListDeps, flags: ProjectsListFl
   const workspace = resolveWorkspace(memberships, flags.workspace);
   const projects = await deps.fetchProjects(workspace.engineBaseUrl, token, workspace.uuid);
 
+  // A workspace can have no slug; fall back to its uuid so every hint and command stays runnable.
+  const ref = workspace.slug || workspace.uuid;
+  const workspaceData = { slug: workspace.slug, uuid: workspace.uuid, region: workspace.region };
+
   const rows = projects.map((project) => ({
     name: project.name ?? null,
     slug: project.slug ?? null,
@@ -28,15 +32,15 @@ export async function projectsList(deps: ProjectsListDeps, flags: ProjectsListFl
 
   if (0 === rows.length) {
     return {
-      message: `No projects in ${workspace.slug} yet.`,
+      message: `No projects in ${ref} yet.`,
       next: "Create one in the Weglot dashboard (the CLI command is coming).",
-      data: { workspace: workspace.slug, projects: rows },
+      data: { workspace: workspaceData, projects: rows },
     };
   }
   const lines = rows.map((project) => `  • ${project.name ?? "(unnamed)"} — ${project.slug ?? project.uuid}${project.website ? ` — ${project.website}` : ""}`);
   return {
-    message: `${rows.length} project${1 === rows.length ? "" : "s"} in ${workspace.slug}:\n${lines.join("\n")}`,
-    next: "Show a workspace with: weglot workspaces get " + workspace.slug + ".",
-    data: { workspace: workspace.slug, projects: rows },
+    message: `${rows.length} project${1 === rows.length ? "" : "s"} in ${ref}:\n${lines.join("\n")}`,
+    next: "Show a workspace with: weglot workspaces get " + ref + ".",
+    data: { workspace: workspaceData, projects: rows },
   };
 }

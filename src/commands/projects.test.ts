@@ -55,4 +55,14 @@ describe("projectsList", () => {
     await expect(projectsList(d, {})).rejects.toMatchObject({ code: "invalid_input" });
     expect(d.fetchProjects).not.toHaveBeenCalled();
   });
+
+  it("falls back to the workspace uuid when it has no slug", async () => {
+    const d = deps({ "uuid-1": membership({ slug: "" }) }, [{ uuid: "p-1", name: "Site" }]);
+
+    const result = await projectsList(d, {});
+
+    expect(result.message).toContain("1 project in uuid-1");
+    expect(result.next).toContain("weglot workspaces get uuid-1");
+    expect(result.data?.workspace).toEqual({ slug: "", uuid: "uuid-1", region: "eu" });
+  });
 });

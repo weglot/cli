@@ -183,7 +183,8 @@ export async function fetchWorkspace(engineBaseUrl: string, accessToken: string,
 /** The projects of a workspace, read from that workspace's regional engine host. */
 export async function fetchProjects(engineBaseUrl: string, accessToken: string, workspaceUuid: string): Promise<Project[]> {
   const client = createApiClient({ baseUrl: engineBaseUrl, accessToken });
-  const projects = await unwrap(await client.GET("/workspaces/{workspaceUuid}/projects", { params: { path: { workspaceUuid } } }));
+  // `pagination: false` returns every project in one response; without it the engine pages 30 at a time, so the list would be cut off.
+  const projects = await unwrap(await client.GET("/workspaces/{workspaceUuid}/projects", { params: { path: { workspaceUuid }, query: { pagination: false } } }));
   // The spec documents both a JSON array and a JSON-LD collection; we ask for plain JSON, so it is the array.
   return projects as Project[];
 }

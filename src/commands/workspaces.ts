@@ -22,14 +22,14 @@ export function resolveWorkspace(memberships: Record<string, Membership>, refere
   if (reference) {
     const found = workspaces.find((workspace) => workspace.uuid === reference || workspace.slug === reference);
     if (!found) {
-      throw new CliError("invalid_input", `No workspace "${reference}" in your account.`, `Pick one of: ${workspaces.map((workspace) => workspace.slug).join(", ")}.`);
+      throw new CliError("invalid_input", `No workspace "${reference}" in your account.`, `Pick one of: ${workspaces.map((workspace) => workspace.slug || workspace.uuid).join(", ")}.`);
     }
     return found;
   }
   if (1 === workspaces.length) {
     return workspaces[0]!;
   }
-  throw new CliError("invalid_input", "You have several workspaces, so this needs one.", `Pass --workspace <slug>, one of: ${workspaces.map((workspace) => workspace.slug).join(", ")}.`);
+  throw new CliError("invalid_input", "You have several workspaces, so this needs one.", `Pass --workspace <slug>, one of: ${workspaces.map((workspace) => workspace.slug || workspace.uuid).join(", ")}.`);
 }
 
 type AccountDeps = {
@@ -56,7 +56,7 @@ export async function workspacesList(deps: WorkspacesListDeps): Promise<CommandR
   if (0 === workspaces.length) {
     return { message: "No workspaces yet.", next: "Create one in the Weglot dashboard.", data: { workspaces } };
   }
-  const lines = workspaces.map((workspace) => `  • ${workspace.name} — ${workspace.slug} (${workspace.region ?? "?"}) — ${workspace.role ?? "member"}`);
+  const lines = workspaces.map((workspace) => `  • ${workspace.name} — ${workspace.slug || workspace.uuid} (${workspace.region ?? "?"}) — ${workspace.role ?? "member"}`);
   return {
     message: `${workspaces.length} workspace${1 === workspaces.length ? "" : "s"}:\n${lines.join("\n")}`,
     next: "Inspect one with: weglot workspaces get <slug>.",
@@ -80,8 +80,8 @@ export async function workspacesGet(deps: WorkspacesGetDeps, reference: string):
     `  created: ${full.createdAt ?? "?"}`,
   ];
   return {
-    message: `Workspace ${workspace.slug}:\n${lines.join("\n")}`,
-    next: `List its projects with: weglot projects list --workspace ${workspace.slug}.`,
+    message: `Workspace ${workspace.slug || workspace.uuid}:\n${lines.join("\n")}`,
+    next: `List its projects with: weglot projects list --workspace ${workspace.slug || workspace.uuid}.`,
     data: { workspace: { ...full, uuid: workspace.uuid, role: workspace.role, region: workspace.region, host: workspace.engineBaseUrl } },
   };
 }
