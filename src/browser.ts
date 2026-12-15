@@ -7,7 +7,9 @@ export function browserCommand(url: string, platform: NodeJS.Platform = process.
   }
   if ("win32" === platform) {
     // The empty "" is start's window-title argument: without it, a URL in quotes is taken as the title.
-    return { command: "cmd", args: ["/c", "start", "", url] };
+    // cmd.exe treats & | < > ^ as metacharacters, so escape them, or it splits the URL at the first `&`.
+    const escaped = url.replace(/[&^|<>]/g, (char) => `^${char}`);
+    return { command: "cmd", args: ["/c", "start", "", escaped] };
   }
   return { command: "xdg-open", args: [url] };
 }

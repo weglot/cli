@@ -168,7 +168,12 @@ export async function refreshTokens(
       refresh_token: params.refreshToken,
     }),
   })) as TokenResponse;
-  return toTokenSet(response, now);
+  const tokens = toTokenSet(response, now);
+  // Weglot rotates the refresh token, but if a response omits it, keep the one we just used.
+  if (!response.refresh_token) {
+    tokens.refreshToken = params.refreshToken;
+  }
+  return tokens;
 }
 
 /** Revoke a token (RFC 7009), so it stops working server-side when the user signs out. */

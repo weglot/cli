@@ -153,6 +153,7 @@ export async function main(
           randomState,
           loadCredentials,
           saveCredentials,
+          clearCredentials,
           fetchMemberships,
           oauthUrl: hosts.oauth,
           accountUrl: hosts.account,

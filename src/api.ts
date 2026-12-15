@@ -143,7 +143,11 @@ export async function fetchMemberships(accountUrl: string, accessToken: string):
   return (await request(`${accountUrl}/users/me/memberships`, { headers: bearerHeaders(accessToken) }).catch((error: unknown) => {
     // The shared request maps 401/403 to a project-key message; for a Bearer call it means the sign-in is stale.
     if (error instanceof CliError && "invalid_key" === error.code) {
-      throw new CliError("unauthenticated", "Weglot refused your sign-in.", "Sign in again with: weglot login.");
+      throw new CliError(
+        "unauthenticated",
+        "Weglot refused your access token.",
+        "If you set WEGLOT_ACCESS_TOKEN, check or unset it; otherwise sign in again with: weglot login.",
+      );
     }
     throw error;
   })) as Record<string, Membership>;

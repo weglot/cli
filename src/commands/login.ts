@@ -1,6 +1,6 @@
 import type { fetchMemberships } from "../api";
 import type { Environment } from "../config";
-import type { loadCredentials, saveCredentials } from "../credentials";
+import type { clearCredentials, loadCredentials, saveCredentials } from "../credentials";
 import { authorizeUrl, type createPkce, type discover, type exchangeCode, type randomState, type registerClient } from "../oauth";
 import { callbackRedirectUris, type startLoopback } from "../loopback";
 import { CliError, type CommandResult } from "../output";
@@ -15,6 +15,7 @@ export type LoginDeps = {
   randomState: typeof randomState;
   loadCredentials: typeof loadCredentials;
   saveCredentials: typeof saveCredentials;
+  clearCredentials: typeof clearCredentials;
   fetchMemberships: typeof fetchMemberships;
   /** OAuth authorization server for the current environment. */
   oauthUrl: string;
@@ -43,9 +44,9 @@ export async function login(deps: LoginDeps): Promise<CommandResult> {
 
   const server = await deps.discover(deps.oauthUrl);
   const loopback = await deps.startLoopback();
+  // Reuse the client from an earlier sign-in; register a new public client only the first time.
+  const existing = deps.loadCredentials(deps.credentialsPath, deps.environment);
   try {
-    // Reuse the client from an earlier sign-in; register a new public client only the first time.
-    const existing = deps.loadCredentials(deps.credentialsPath, deps.environment);
     const clientId = existing?.clientId ?? (await deps.registerClient(server.registrationEndpoint, callbackRedirectUris()));
 
     const { verifier, challenge } = deps.createPkce();
@@ -66,6 +67,13 @@ export async function login(deps: LoginDeps): Promise<CommandResult> {
       next: count > 0 ? "See them with: weglot whoami." : "Create a workspace in the Weglot dashboard, then run: weglot whoami.",
       data: { environment: deps.environment, workspaces: count },
     };
+  } catch (error) {
+    // A reused client the server no longer accepts fails the same way on every retry. On an auth failure,
+    // drop the stored client so the next `weglot login` registers a fresh one and recovers on its own.
+    if (existing?.clientId && error instanceof CliError && "unauthenticated" === error.code) {
+      deps.clearCredentials(deps.credentialsPath, deps.environment);
+    }
+    throw error;
   } finally {
     loopback.close();
   }

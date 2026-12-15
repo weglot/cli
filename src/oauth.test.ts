@@ -149,6 +149,14 @@ describe("refreshTokens", () => {
     expect(JSON.parse(init.body as string)).toEqual({ grant_type: "refresh_token", client_id: "client-1", refresh_token: "rt1" });
   });
 
+  it("keeps the previous refresh token when the response omits a new one", async () => {
+    respond(200, { access_token: "at3", expires_in: 3600 });
+
+    const tokens = await refreshTokens(METADATA.token_endpoint, { clientId: "client-1", refreshToken: "rt-kept" }, 0);
+
+    expect(tokens.refreshToken).toBe("rt-kept");
+  });
+
   it("keeps a server failure retryable", async () => {
     respond(503, "");
 

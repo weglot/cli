@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { CliError } from "../output";
 import { type LoginDeps, login } from "./login";
 
 const SERVER = {
@@ -24,6 +25,7 @@ function deps(overrides: Partial<LoginDeps> = {}): LoginDeps {
     randomState: vi.fn().mockReturnValue("state-1"),
     loadCredentials: vi.fn().mockReturnValue(undefined),
     saveCredentials: vi.fn(),
+    clearCredentials: vi.fn(),
     fetchMemberships: vi.fn().mockResolvedValue({ "uuid-1": {}, "uuid-2": {} }),
     oauthUrl: "https://auth.weglot.com",
     accountUrl: "https://account.api.weglot.com",
@@ -77,5 +79,25 @@ describe("login", () => {
 
     await expect(login(d)).rejects.toThrow("boom");
     expect(stub.close).toHaveBeenCalledOnce();
+  });
+
+  it("drops a reused client that the server refuses, so the next login re-registers", async () => {
+    const d = deps({
+      loadCredentials: vi.fn().mockReturnValue({ ...TOKENS, clientId: "client-stale" }),
+      exchangeCode: vi.fn().mockRejectedValue(new CliError("unauthenticated", "unknown client", "retry")),
+    });
+
+    await expect(login(d)).rejects.toMatchObject({ code: "unauthenticated" });
+    expect(d.clearCredentials).toHaveBeenCalledWith("/tmp/creds.json", "prod");
+  });
+
+  it("keeps the stored client on a transient (non-auth) failure", async () => {
+    const d = deps({
+      loadCredentials: vi.fn().mockReturnValue({ ...TOKENS, clientId: "client-old" }),
+      exchangeCode: vi.fn().mockRejectedValue(new CliError("server_error", "down", "retry")),
+    });
+
+    await expect(login(d)).rejects.toMatchObject({ code: "server_error" });
+    expect(d.clearCredentials).not.toHaveBeenCalled();
   });
 });
