@@ -1,3 +1,4 @@
+import { createApiClient, unwrap } from "./api/client";
 import { CliError, RETRY } from "./output";
 import type { Technology } from "./technologies";
 
@@ -134,23 +135,27 @@ function keyHeaders(apiKey: string, contentType?: string): Record<string, string
   return { ...(contentType && { "Content-Type": contentType }), Authorization: `Key ${apiKey}` };
 }
 
-function bearerHeaders(accessToken: string): Record<string, string> {
-  return { Authorization: `Bearer ${accessToken}` };
-}
-
 /** The user's workspaces, keyed by uuid. Reads with an OAuth access token; proves the sign-in works. */
 export async function fetchMemberships(accountUrl: string, accessToken: string): Promise<Record<string, Membership>> {
-  return (await request(`${accountUrl}/users/me/memberships`, { headers: bearerHeaders(accessToken) }).catch((error: unknown) => {
-    // The shared request maps 401/403 to a project-key message; for a Bearer call it means the sign-in is stale.
-    if (error instanceof CliError && "invalid_key" === error.code) {
-      throw new CliError(
-        "unauthenticated",
-        "Weglot refused your access token.",
-        "If you set WEGLOT_ACCESS_TOKEN, check or unset it; otherwise sign in again with: weglot login.",
-      );
-    }
-    throw error;
-  })) as Record<string, Membership>;
+  const client = createApiClient({ baseUrl: accountUrl, accessToken });
+  const memberships = await unwrap(await client.GET("/users/me/memberships"));
+  // The generated type leaves every field optional and types `deployment` loosely (the spec describes it by
+  // example), so map it onto the strict domain type the commands rely on.
+  return Object.fromEntries(
+    Object.entries(memberships).map(([uuid, member]) => [
+      uuid,
+      {
+        slug: member.slug ?? "",
+        name: member.name ?? "",
+        role: member.role ?? null,
+        deployment: {
+          id: member.deployment?.id ?? "",
+          name: member.deployment?.name ?? "",
+          engineBaseUrl: member.deployment?.engineBaseUrl ?? "",
+        },
+      },
+    ]),
+  );
 }
 
 /** The project's own API host and language pairs, from its public settings. */
