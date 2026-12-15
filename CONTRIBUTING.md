@@ -22,6 +22,8 @@ pnpm test         # vitest, once
 pnpm test:watch   # vitest, watch mode
 pnpm typecheck    # tsc --noEmit
 pnpm build        # typecheck, then bundle to build/ with tsdown
+pnpm spec:pull    # refresh openapi/weglot-api-public.json from the published spec
+pnpm generate     # regenerate src/api/schema.d.ts from that spec
 ```
 
 CI runs `typecheck`, `test` and the bundle on every push and pull request.
@@ -35,6 +37,9 @@ src/
   main.ts           Wires commander: one command() per subcommand, flags, deps.
   commands/         One file per command: pure logic, dependencies injected.
   api.ts            HTTP client: one function per endpoint, maps errors.
+  api/
+    schema.d.ts     Types generated from the API 2.0 OpenAPI spec (do not edit).
+    client.ts       Typed openapi-fetch client: Bearer auth, timeout, errors.
   config.ts         Resolves the environment, region and service hosts.
   oauth.ts          OAuth 2.0 protocol: PKCE, discovery, DCR, token calls.
   loopback.ts       Local HTTP server that catches the browser redirect.
@@ -119,6 +124,26 @@ refresh token, so the new set replaces the old). `logout` revokes this
 environment's refresh token and removes its entry (other environments' sign-ins
 stay). Account calls use `Authorization: Bearer`; a refused Bearer maps to
 `unauthenticated` (sign in again), not the project-key message.
+
+## API client
+
+Calls to the Weglot **API 2.0** (the OAuth business API: workspaces, projects,
+translations) go through a typed client generated from its OpenAPI spec:
+
+- `openapi/weglot-api-public.json` is a vendored snapshot of the published spec.
+  Refresh it with `pnpm spec:pull` (it downloads the spec GitBook serves for the
+  developer docs), then `pnpm generate` to rewrite `src/api/schema.d.ts`. Both
+  files are committed, so builds are reproducible and type changes show up in the
+  diff. Never edit `schema.d.ts` by hand.
+- `api/client.ts` wraps [`openapi-fetch`](https://openapi-ts.dev/openapi-fetch/):
+  `createApiClient({ baseUrl, accessToken })` sets the Bearer token, asks for
+  plain JSON, and applies the request timeout; `unwrap` returns the typed body or
+  throws the `CliError` that `mapApiError` builds from the response. Point
+  `baseUrl` at the workspace's `deployment.engineBaseUrl` (regional) or the
+  account host.
+
+The older project-key endpoints (sandbox setup, connect-hosts, `claim`) are a
+separate public API that is not in this spec; they stay hand-written in `api.ts`.
 
 ## Pull requests
 

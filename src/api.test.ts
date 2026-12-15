@@ -137,13 +137,14 @@ describe("fetchMemberships", () => {
     const fetchMock = respond(200, workspaces);
 
     expect(await fetchMemberships("https://account.api.weglot.com", "at")).toEqual(workspaces);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://account.api.weglot.com/users/me/memberships");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer at");
+    // openapi-fetch calls fetch with a Request object, not a (url, init) pair.
+    const request = fetchMock.mock.calls[0]?.[0] as Request;
+    expect(request.url).toBe("https://account.api.weglot.com/users/me/memberships");
+    expect(request.headers.get("Authorization")).toBe("Bearer at");
   });
 
-  it("maps a refused token to an unauthenticated error, not a project-key error", async () => {
-    respond(401, "");
+  it("maps a refused token (403 on this me endpoint) to unauthenticated, not a permission error", async () => {
+    respond(403, "");
 
     expect(await failure(fetchMemberships("https://account.api.weglot.com", "stale"))).toMatchObject({
       code: "unauthenticated",
