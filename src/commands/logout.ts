@@ -22,7 +22,9 @@ export async function logout(deps: LogoutDeps): Promise<CommandResult> {
   // Best effort: revoke the refresh token server-side. Even if that fails (offline, server down), drop it locally.
   try {
     const { revocationEndpoint } = await deps.discover(deps.oauthUrl);
-    await deps.revokeToken(revocationEndpoint, { clientId: stored.clientId, token: stored.refreshToken });
+    if (revocationEndpoint) {
+      await deps.revokeToken(revocationEndpoint, { clientId: stored.clientId, token: stored.refreshToken });
+    }
   } catch {
     // Local sign-out must still succeed.
   }

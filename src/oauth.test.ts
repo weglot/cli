@@ -67,10 +67,21 @@ describe("discover", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`${OAUTH}/.well-known/oauth-authorization-server`);
   });
 
-  it("fails when the server omits an endpoint it needs", async () => {
+  it("fails when the server omits a required endpoint", async () => {
     respond(200, { authorization_endpoint: METADATA.authorization_endpoint });
 
     expect(await failure(discover(OAUTH))).toMatchObject({ code: "server_error" });
+  });
+
+  it("treats registration and revocation as optional (RFC 8414)", async () => {
+    respond(200, { authorization_endpoint: METADATA.authorization_endpoint, token_endpoint: METADATA.token_endpoint });
+
+    expect(await discover(OAUTH)).toEqual({
+      authorizationEndpoint: METADATA.authorization_endpoint,
+      tokenEndpoint: METADATA.token_endpoint,
+      registrationEndpoint: undefined,
+      revocationEndpoint: undefined,
+    });
   });
 });
 

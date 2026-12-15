@@ -3,7 +3,7 @@ import type { Environment } from "../config";
 import type { saveCredentials } from "../credentials";
 import { authorizeUrl, type createPkce, type discover, type exchangeCode, type randomState, type registerClient } from "../oauth";
 import { callbackRedirectUris, type startLoopback } from "../loopback";
-import { CliError, type CommandResult } from "../output";
+import { CliError, type CommandResult, RETRY } from "../output";
 
 export type LoginDeps = {
   discover: typeof discover;
@@ -45,6 +45,9 @@ export async function login(deps: LoginDeps): Promise<CommandResult> {
   try {
     // Register a fresh public client for each sign-in. Reusing a stored client would, once the server
     // no longer knows it, block login for good; and sign-ins are rare, so re-registering costs little.
+    if (!server.registrationEndpoint) {
+      throw new CliError("server_error", "The Weglot login server does not offer client registration.", RETRY);
+    }
     const clientId = await deps.registerClient(server.registrationEndpoint, callbackRedirectUris());
 
     const { verifier, challenge } = deps.createPkce();

@@ -35,6 +35,15 @@ describe("logout", () => {
     expect(d.clearCredentials).toHaveBeenCalledWith("/tmp/creds.json", "prod");
   });
 
+  it("clears the local sign-in even when the server offers no revocation", async () => {
+    const d = deps({ discover: vi.fn().mockResolvedValue({ revocationEndpoint: undefined }) });
+
+    await logout(d);
+
+    expect(d.revokeToken).not.toHaveBeenCalled();
+    expect(d.clearCredentials).toHaveBeenCalledWith("/tmp/creds.json", "prod");
+  });
+
   it("does nothing when already signed out", async () => {
     const d = deps({ loadCredentials: vi.fn().mockReturnValue(undefined) });
 

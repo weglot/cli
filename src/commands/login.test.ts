@@ -61,6 +61,13 @@ describe("login", () => {
     expect(result.data).toEqual({ environment: "prod", workspaces: 2 });
   });
 
+  it("fails clearly when the server offers no client registration", async () => {
+    const d = deps({ discover: vi.fn().mockResolvedValue({ ...SERVER, registrationEndpoint: undefined }) });
+
+    await expect(login(d)).rejects.toMatchObject({ code: "server_error" });
+    expect(d.registerClient).not.toHaveBeenCalled();
+  });
+
   it("closes the loopback server even when the exchange fails", async () => {
     const stub = loopbackStub();
     const d = deps({ startLoopback: vi.fn().mockResolvedValue(stub), exchangeCode: vi.fn().mockRejectedValue(new Error("boom")) });

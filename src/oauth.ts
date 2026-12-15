@@ -9,8 +9,10 @@ const CLIENT_NAME = "Weglot CLI";
 export type AuthServer = {
   authorizationEndpoint: string;
   tokenEndpoint: string;
-  registrationEndpoint: string;
-  revocationEndpoint: string;
+  /** Optional in RFC 8414: present when the server offers dynamic client registration (login needs it). */
+  registrationEndpoint?: string;
+  /** Optional in RFC 8414: present when the server offers token revocation (logout uses it). */
+  revocationEndpoint?: string;
 };
 
 /** Tokens as the CLI stores them: the expiry is an absolute epoch, computed once from `expires_in`. */
@@ -76,7 +78,7 @@ async function oauthRequest(url: string, init: RequestInit = {}): Promise<unknow
 /** Read the authorization-server metadata (RFC 8414) and pull out the endpoints the CLI uses. */
 export async function discover(oauthUrl: string): Promise<AuthServer> {
   const metadata = (await oauthRequest(`${oauthUrl}/.well-known/oauth-authorization-server`)) as Record<string, string>;
-  const endpoint = (key: string): string => {
+  const required = (key: string): string => {
     const value = metadata[key];
     if (!value) {
       throw new CliError("server_error", `The Weglot login server did not advertise ${key}.`, RETRY);
@@ -84,10 +86,11 @@ export async function discover(oauthUrl: string): Promise<AuthServer> {
     return value;
   };
   return {
-    authorizationEndpoint: endpoint("authorization_endpoint"),
-    tokenEndpoint: endpoint("token_endpoint"),
-    registrationEndpoint: endpoint("registration_endpoint"),
-    revocationEndpoint: endpoint("revocation_endpoint"),
+    authorizationEndpoint: required("authorization_endpoint"),
+    tokenEndpoint: required("token_endpoint"),
+    // Optional in RFC 8414; each is checked only where it is used (registration at login, revocation at logout).
+    registrationEndpoint: metadata.registration_endpoint,
+    revocationEndpoint: metadata.revocation_endpoint,
   };
 }
 
