@@ -17,8 +17,16 @@ type ApiErrorBody = {
 
 /** Add a timeout and turn a network failure into a typed error, as the rest of the CLI expects. */
 async function fetchWithTimeout(input: Request | string | URL, init?: RequestInit): Promise<Response> {
+  // Keep any caller signal (Ctrl-C, a shorter deadline) alongside the 30s timeout instead of dropping it.
+  const signals = [AbortSignal.timeout(TIMEOUT_MS)];
+  if (init?.signal) {
+    signals.push(init.signal);
+  }
+  if (input instanceof Request) {
+    signals.push(input.signal);
+  }
   try {
-    return await fetch(input, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return await fetch(input, { ...init, signal: AbortSignal.any(signals) });
   } catch (error) {
     throw new CliError("server_error", `Could not reach Weglot: ${(error as Error).message}`, RETRY);
   }
@@ -43,11 +51,19 @@ export function mapApiError(status: number, body: unknown): CliError {
   const error = (body ?? {}) as ApiErrorBody;
   const serverMessage = error.detail ?? error.description ?? error["hydra:description"];
 
-  if (401 === status || 403 === status) {
+  if (401 === status) {
     return new CliError(
       "unauthenticated",
       serverMessage ?? "Weglot refused your access token.",
       "If you set WEGLOT_ACCESS_TOKEN, check or unset it; otherwise sign in again with: weglot login.",
+    );
+  }
+  if (403 === status) {
+    // A valid token without the right role: signing in again will not help.
+    return new CliError(
+      "forbidden",
+      serverMessage ?? "You do not have permission for this on Weglot.",
+      "Ask a workspace admin for access, or use a workspace where you have the right role.",
     );
   }
   if (422 === status) {

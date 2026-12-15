@@ -143,8 +143,8 @@ describe("fetchMemberships", () => {
     expect(request.headers.get("Authorization")).toBe("Bearer at");
   });
 
-  it("maps a refused token to an unauthenticated error, not a project-key error", async () => {
-    respond(401, "");
+  it("maps a refused token (403 on this me endpoint) to unauthenticated, not a permission error", async () => {
+    respond(403, "");
 
     expect(await failure(fetchMemberships("https://account.api.weglot.com", "stale"))).toMatchObject({
       code: "unauthenticated",

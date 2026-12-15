@@ -7,13 +7,18 @@ afterEach(() => {
 });
 
 describe("mapApiError", () => {
-  it("maps a refused Bearer (401/403) to unauthenticated, not a project-key error", () => {
-    for (const status of [401, 403]) {
-      const error = mapApiError(status, {});
-      expect(error).toBeInstanceOf(CliError);
-      expect(error.code).toBe("unauthenticated");
-      expect(error.next).toContain("weglot login");
-    }
+  it("maps a refused Bearer (401) to unauthenticated, not a project-key error", () => {
+    const error = mapApiError(401, {});
+    expect(error).toBeInstanceOf(CliError);
+    expect(error.code).toBe("unauthenticated");
+    expect(error.next).toContain("weglot login");
+  });
+
+  it("maps 403 to a permission error, not unauthenticated (signing in again will not help)", () => {
+    const error = mapApiError(403, { detail: "Access denied." });
+    expect(error.code).toBe("forbidden");
+    expect(error.message).toBe("Access denied.");
+    expect(error.next).not.toContain("weglot login");
   });
 
   it("formats 422 validation violations", () => {
@@ -41,7 +46,7 @@ describe("unwrap", () => {
   });
 
   it("throws the mapped error on a failed response", async () => {
-    const result = { error: { detail: "nope" }, response: new Response(null, { status: 403 }) };
+    const result = { error: { detail: "nope" }, response: new Response(null, { status: 401 }) };
     await expect(unwrap(result)).rejects.toMatchObject({ code: "unauthenticated" });
   });
 });

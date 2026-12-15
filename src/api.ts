@@ -138,7 +138,17 @@ function keyHeaders(apiKey: string, contentType?: string): Record<string, string
 /** The user's workspaces, keyed by uuid. Reads with an OAuth access token; proves the sign-in works. */
 export async function fetchMemberships(accountUrl: string, accessToken: string): Promise<Record<string, Membership>> {
   const client = createApiClient({ baseUrl: accountUrl, accessToken });
-  const memberships = await unwrap(await client.GET("/users/me/memberships"));
+  const memberships = await unwrap(await client.GET("/users/me/memberships")).catch((error: unknown) => {
+    // On this "me" endpoint a 403 means the token itself is refused, not a role problem: it is a stale sign-in.
+    if (error instanceof CliError && "forbidden" === error.code) {
+      throw new CliError(
+        "unauthenticated",
+        "Weglot refused your access token.",
+        "If you set WEGLOT_ACCESS_TOKEN, check or unset it; otherwise sign in again with: weglot login.",
+      );
+    }
+    throw error;
+  });
   // The generated type leaves every field optional and types `deployment` loosely (the spec describes it by
   // example), so map it onto the strict domain type the commands rely on.
   return Object.fromEntries(
