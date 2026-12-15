@@ -8,16 +8,25 @@ import {
   fetchConnectHosts,
   fetchDeployments,
   fetchLanguages,
+  fetchMemberships,
   fetchProjectApiBaseUrl,
   fetchProjectSettings,
   finalizeConnectHost,
   updateConnectHost,
 } from "./api";
+import { getAccessToken } from "./auth";
+import { openBrowser } from "./browser";
 import { type ClaimFlags, claim } from "./commands/claim";
 import { config } from "./commands/config";
 import { type ConnectFlags, connect } from "./commands/connect";
 import { type InitFlags, init } from "./commands/init";
-import { configPath, resolveHosts } from "./config";
+import { login } from "./commands/login";
+import { logout } from "./commands/logout";
+import { whoami } from "./commands/whoami";
+import { configPath, resolveEnvironment, resolveHosts } from "./config";
+import { clearCredentials, credentialsPath, loadCredentials, saveCredentials } from "./credentials";
+import { startLoopback } from "./loopback";
+import { createPkce, discover, exchangeCode, randomState, refreshTokens, registerClient, revokeToken } from "./oauth";
 import { TECHNOLOGIES } from "./technologies";
 import { CliError, type CommandResult, render } from "./output";
 import { canPrompt, NO_PROMPT, type Prompt, TERMINAL_PROMPT } from "./prompt";
@@ -28,15 +37,23 @@ const { version } = createRequire(import.meta.url)("../package.json") as { versi
 
 const HELP_CODES = new Set(["commander.help", "commander.helpDisplayed", "commander.version"]);
 
+/** Whether the CLI may prompt or open a browser: a TTY, not CI, and not --yes/--json. */
+function interactive(flags: OutputFlags): boolean {
+  return canPrompt(flags, process.env, { stdin: Boolean(process.stdin.isTTY), stdout: Boolean(process.stdout.isTTY) });
+}
+
 function promptFor(flags: OutputFlags): Prompt {
-  return canPrompt(flags, process.env, { stdin: Boolean(process.stdin.isTTY), stdout: Boolean(process.stdout.isTTY) })
-    ? TERMINAL_PROMPT
-    : NO_PROMPT;
+  return interactive(flags) ? TERMINAL_PROMPT : NO_PROMPT;
 }
 
 /** The service hosts for this run, from the environment and the saved config. */
 function hostsForRun() {
   return resolveHosts(process.env, configPath());
+}
+
+/** The environment for this run, region-independent, so a bad saved region never blocks signing in. */
+function environmentForRun() {
+  return resolveEnvironment(process.env, configPath());
 }
 
 function toCliError(error: unknown): CliError {
@@ -120,6 +137,69 @@ export async function main(
           cwd: process.cwd(),
         }),
       ),
+    );
+
+  command("login", "Sign in to your Weglot account in the browser")
+    .action((flags: OutputFlags) =>
+      run(async () => {
+        const hosts = hostsForRun();
+        return login({
+          discover,
+          registerClient,
+          exchangeCode,
+          startLoopback,
+          openBrowser,
+          createPkce,
+          randomState,
+          saveCredentials,
+          fetchMemberships,
+          oauthUrl: hosts.oauth,
+          accountUrl: hosts.account,
+          environment: environmentForRun(),
+          credentialsPath: credentialsPath(),
+          canPrompt: interactive(flags),
+          log: (message) => process.stderr.write(`${message}\n`),
+        });
+      }),
+    );
+
+  command("logout", "Sign out of Weglot and revoke the stored tokens")
+    .action(() =>
+      run(async () =>
+        logout({
+          discover,
+          revokeToken,
+          loadCredentials,
+          clearCredentials,
+          oauthUrl: hostsForRun().oauth,
+          environment: environmentForRun(),
+          credentialsPath: credentialsPath(),
+        }),
+      ),
+    );
+
+  command("whoami", "Show the Weglot account you are signed in as, and its workspaces")
+    .action(() =>
+      run(async () => {
+        const hosts = hostsForRun();
+        const environment = environmentForRun();
+        return whoami({
+          getAccessToken: () =>
+            getAccessToken({
+              discover,
+              refreshTokens,
+              loadCredentials,
+              saveCredentials,
+              oauthUrl: hosts.oauth,
+              credentialsPath: credentialsPath(),
+              environment,
+              env: process.env,
+            }),
+          fetchMemberships,
+          accountUrl: hosts.account,
+          environment,
+        });
+      }),
     );
 
   command("config", "Show or change the saved defaults, such as the region")

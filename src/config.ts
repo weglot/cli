@@ -107,11 +107,19 @@ function environmentFrom(env: NodeJS.ProcessEnv, stored: Environment | undefined
 }
 
 /**
+ * The environment for a run, region-independent: a stray WEGLOT_REGION, or a bad region in the file,
+ * must not stop a command that does not need the region (hosts, and signing in).
+ */
+export function resolveEnvironment(env: NodeJS.ProcessEnv, path: string): Environment {
+  return environmentFrom(env, storedValue(parseEnvironment, loadRaw(path), "environment", path));
+}
+
+/**
  * The service hosts for a run. Host resolution depends only on the environment, never on the region:
  * a stray WEGLOT_REGION, or a bad region in the file, must not stop a command that only needs hosts.
  */
 export function resolveHosts(env: NodeJS.ProcessEnv, path: string): Hosts {
-  return hostsFor(environmentFrom(env, storedValue(parseEnvironment, loadRaw(path), "environment", path)), env);
+  return hostsFor(resolveEnvironment(env, path), env);
 }
 
 /**

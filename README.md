@@ -51,6 +51,28 @@ Once the records are set, check that the subdomains are live:
 npx @weglot/cli connect --check
 ```
 
+## Sign in to your account
+
+Working on your own projects (not a sandbox) needs a Weglot account. Sign in
+through the browser:
+
+```bash
+npx @weglot/cli login
+```
+
+`login` opens your browser to authorize the CLI (OAuth 2.0 with PKCE), then
+stores the tokens locally. Check who you are signed in as, and your workspaces:
+
+```bash
+npx @weglot/cli whoami
+npx @weglot/cli logout
+```
+
+Tokens are kept in `$XDG_CONFIG_HOME/weglot/credentials.json` (by default
+`~/.config/weglot/credentials.json`), written owner-only, one entry per
+environment. `logout` revokes this environment's refresh token and removes its
+entry (other environments' sign-ins stay).
+
 ## Configuration
 
 `weglot config` shows the saved defaults and where they live:
@@ -73,6 +95,7 @@ npx @weglot/cli init --deployment <id> --source <code> --target <code> --json
 npx @weglot/cli claim --email <email> --json
 npx @weglot/cli connect --domain <domain> --json
 npx @weglot/cli connect --check --json
+npx @weglot/cli whoami --json
 npx @weglot/cli config --json
 ```
 
@@ -91,6 +114,9 @@ npx @weglot/cli config --json
   Weglot unreachable (retry later).
 - `--yes`, `--json` and the `CI` and `CLAUDECODE` environment variables disable
   every prompt.
+- `login` opens a browser, so it cannot run non-interactively. For your own
+  projects in CI or an agent, set `WEGLOT_ACCESS_TOKEN` to an access token; the
+  commands use it instead of a stored sign-in.
 
 ## Options
 
@@ -110,6 +136,10 @@ weglot connect
   --domain <domain>   The domain your website is served on, e.g. www.example.com
   --check             Check whether the translated subdomains are live
 
+weglot login          Sign in to your Weglot account in the browser
+weglot logout         Sign out and revoke the stored tokens
+weglot whoami         Show the account you are signed in as, and its workspaces
+
 All: --yes (never prompt, confirm any replacement), --json (print one JSON object, never prompt)
 ```
 
@@ -121,8 +151,8 @@ pnpm test
 pnpm build
 ```
 
-`WEGLOT_ACCOUNT_URL`, `WEGLOT_SETTINGS_URL` and `WEGLOT_CDN_URL` point the CLI
-at another Weglot environment.
+`WEGLOT_ACCOUNT_URL`, `WEGLOT_SETTINGS_URL`, `WEGLOT_CDN_URL` and
+`WEGLOT_OAUTH_URL` point the CLI at another Weglot environment.
 
 A project no detector in `src/technologies/` recognises gets the Javascript
 snippet. A detector is worth adding for a technology with its own Weglot plugin

@@ -3,6 +3,13 @@ import type { Technology } from "./technologies";
 
 export type Deployment = { id: string; name: string; apiBaseUrl: string };
 export type Language = { code: string; name: string };
+/** One of the user's workspaces, as the account API returns them, keyed by uuid. */
+export type Membership = {
+  slug: string;
+  name: string;
+  role: string | null;
+  deployment: { id: string; name: string; engineBaseUrl: string };
+};
 type ProjectSettings = { api_base_url: string; languages: { uuid: string; language_to: string }[] };
 type ConnectDestination = { languagePair: string; host: string };
 export type ConnectHost = {
@@ -125,6 +132,25 @@ export async function createSandbox(
 
 function keyHeaders(apiKey: string, contentType?: string): Record<string, string> {
   return { ...(contentType && { "Content-Type": contentType }), Authorization: `Key ${apiKey}` };
+}
+
+function bearerHeaders(accessToken: string): Record<string, string> {
+  return { Authorization: `Bearer ${accessToken}` };
+}
+
+/** The user's workspaces, keyed by uuid. Reads with an OAuth access token; proves the sign-in works. */
+export async function fetchMemberships(accountUrl: string, accessToken: string): Promise<Record<string, Membership>> {
+  return (await request(`${accountUrl}/users/me/memberships`, { headers: bearerHeaders(accessToken) }).catch((error: unknown) => {
+    // The shared request maps 401/403 to a project-key message; for a Bearer call it means the sign-in is stale.
+    if (error instanceof CliError && "invalid_key" === error.code) {
+      throw new CliError(
+        "unauthenticated",
+        "Weglot refused your access token.",
+        "If you set WEGLOT_ACCESS_TOKEN, check or unset it; otherwise sign in again with: weglot login.",
+      );
+    }
+    throw error;
+  })) as Record<string, Membership>;
 }
 
 /** The project's own API host and language pairs, from its public settings. */
