@@ -10,7 +10,9 @@ import {
   fetchLanguages,
   fetchMemberships,
   fetchProjectApiBaseUrl,
+  fetchProjects,
   fetchProjectSettings,
+  fetchWorkspace,
   finalizeConnectHost,
   updateConnectHost,
 } from "./api";
@@ -22,8 +24,10 @@ import { type ConnectFlags, connect } from "./commands/connect";
 import { type InitFlags, init } from "./commands/init";
 import { login } from "./commands/login";
 import { logout } from "./commands/logout";
+import { type ProjectsListFlags, projectsList } from "./commands/projects";
 import { whoami } from "./commands/whoami";
-import { configPath, resolveEnvironment, resolveHosts } from "./config";
+import { workspacesGet, workspacesList } from "./commands/workspaces";
+import { type Environment, configPath, resolveEnvironment, resolveHosts } from "./config";
 import { clearCredentials, credentialsPath, loadCredentials, saveCredentials } from "./credentials";
 import { startLoopback } from "./loopback";
 import { createPkce, discover, exchangeCode, randomState, refreshTokens, registerClient, revokeToken } from "./oauth";
@@ -54,6 +58,21 @@ function hostsForRun() {
 /** The environment for this run, region-independent, so a bad saved region never blocks signing in. */
 function environmentForRun() {
   return resolveEnvironment(process.env, configPath());
+}
+
+/** A getAccessToken bound to this run's hosts and environment (override, stored token, or refresh). */
+function accessTokenFor(hosts: ReturnType<typeof hostsForRun>, environment: Environment) {
+  return () =>
+    getAccessToken({
+      discover,
+      refreshTokens,
+      loadCredentials,
+      saveCredentials,
+      oauthUrl: hosts.oauth,
+      credentialsPath: credentialsPath(),
+      environment,
+      env: process.env,
+    });
 }
 
 function toCliError(error: unknown): CliError {
@@ -184,21 +203,41 @@ export async function main(
         const hosts = hostsForRun();
         const environment = environmentForRun();
         return whoami({
-          getAccessToken: () =>
-            getAccessToken({
-              discover,
-              refreshTokens,
-              loadCredentials,
-              saveCredentials,
-              oauthUrl: hosts.oauth,
-              credentialsPath: credentialsPath(),
-              environment,
-              env: process.env,
-            }),
+          getAccessToken: accessTokenFor(hosts, environment),
           fetchMemberships,
           accountUrl: hosts.account,
           environment,
         });
+      }),
+    );
+
+  const withOutput = (subcommand: Command) =>
+    subcommand.option("--yes", "Never prompt, and confirm any replacement").option("--json", "Print one JSON object, never prompt");
+
+  const workspaces = program.command("workspaces").description("List and inspect your Weglot workspaces");
+  withOutput(workspaces.command("list").description("List the workspaces you can access")).action(() =>
+    run(async () => {
+      const hosts = hostsForRun();
+      const environment = environmentForRun();
+      return workspacesList({ getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, accountUrl: hosts.account, environment });
+    }),
+  );
+  withOutput(workspaces.command("get <workspace>").description("Show one workspace, by slug or uuid")).action((reference: string) =>
+    run(async () => {
+      const hosts = hostsForRun();
+      const environment = environmentForRun();
+      return workspacesGet({ getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, fetchWorkspace, accountUrl: hosts.account, environment }, reference);
+    }),
+  );
+
+  const projects = program.command("projects").description("List the projects in a workspace");
+  withOutput(projects.command("list").description("List the projects of a workspace"))
+    .option("--workspace <slug>", "The workspace, by slug or uuid; needed when you have several")
+    .action((flags: ProjectsListFlags & OutputFlags) =>
+      run(async () => {
+        const hosts = hostsForRun();
+        const environment = environmentForRun();
+        return projectsList({ getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, fetchProjects, accountUrl: hosts.account, environment }, { workspace: flags.workspace });
       }),
     );
 
