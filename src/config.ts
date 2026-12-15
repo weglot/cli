@@ -52,9 +52,6 @@ export type ResolvedConfig = {
   hosts: Hosts;
 };
 
-/** What a command reads from the command line: only --region, since staging is not a public option. */
-export type ConfigFlags = { region?: string };
-
 /** What the config file may hold. Both optional: a hand-edited or older file can omit either. */
 export type StoredConfig = { environment?: Environment; region?: Region };
 
@@ -89,27 +86,43 @@ export function setKey(stored: StoredConfig, key: string, value: string): Stored
   }
 }
 
-/**
- * Resolve the configuration from, strongest first: command-line flags, environment variables
- * (WEGLOT_ENV / WEGLOT_REGION, and the WEGLOT_*_URL host overrides), the config file, then the defaults.
- */
-export function resolveConfig(flags: ConfigFlags, env: NodeJS.ProcessEnv, stored: StoredConfig): ResolvedConfig {
-  const environment = parseMaybe(parseEnvironment, env.WEGLOT_ENV) ?? stored.environment ?? DEFAULT_ENVIRONMENT;
-  const region = parseMaybe(parseRegion, flags.region) ?? parseMaybe(parseRegion, env.WEGLOT_REGION) ?? stored.region ?? DEFAULT_REGION;
+/** Parse a value that may be absent or empty; an invalid value still throws, so a typo is never ignored. */
+function parseMaybe<T>(parse: (value: string) => T, value: string | undefined): T | undefined {
+  return value ? parse(value) : undefined;
+}
 
+function hostsFor(environment: Environment, env: NodeJS.ProcessEnv): Hosts {
   const base = HOSTS[environment];
-  const hosts: Hosts = {
+  return {
     account: env.WEGLOT_ACCOUNT_URL || base.account,
     settings: env.WEGLOT_SETTINGS_URL || base.settings,
     cdn: env.WEGLOT_CDN_URL || base.cdn,
     oauth: env.WEGLOT_OAUTH_URL || base.oauth,
   };
-  return { environment, region, hosts };
 }
 
-/** Parse a value that may be absent or empty; an invalid value still throws, so a typo is never ignored. */
-function parseMaybe<T>(parse: (value: string) => T, value: string | undefined): T | undefined {
-  return value ? parse(value) : undefined;
+/** The environment, strongest first: WEGLOT_ENV, the config file, then the default. */
+function environmentFrom(env: NodeJS.ProcessEnv, stored: Environment | undefined): Environment {
+  return parseMaybe(parseEnvironment, env.WEGLOT_ENV) ?? stored ?? DEFAULT_ENVIRONMENT;
+}
+
+/**
+ * The service hosts for a run. Host resolution depends only on the environment, never on the region:
+ * a stray WEGLOT_REGION, or a bad region in the file, must not stop a command that only needs hosts.
+ */
+export function resolveHosts(env: NodeJS.ProcessEnv, path: string): Hosts {
+  return hostsFor(environmentFrom(env, storedValue(parseEnvironment, loadRaw(path), "environment", path)), env);
+}
+
+/**
+ * The full configuration, for `weglot config`. Resolved from, strongest first: environment variables
+ * (WEGLOT_ENV / WEGLOT_REGION, and the WEGLOT_*_URL host overrides), the config file, then the defaults.
+ */
+export function resolveConfig(env: NodeJS.ProcessEnv, path: string): ResolvedConfig {
+  const stored = loadStoredConfig(path);
+  const environment = environmentFrom(env, stored.environment);
+  const region = parseMaybe(parseRegion, env.WEGLOT_REGION) ?? stored.region ?? DEFAULT_REGION;
+  return { environment, region, hosts: hostsFor(environment, env) };
 }
 
 /** Where the non-secret config lives: $XDG_CONFIG_HOME/weglot, else ~/.config/weglot. Secrets never go here. */
@@ -118,35 +131,61 @@ export function configPath(env: NodeJS.ProcessEnv = process.env): string {
   return join(base, "weglot", "config.json");
 }
 
-export function loadStoredConfig(path: string): StoredConfig {
+function invalidFile(path: string, problem: string): CliError {
+  return new CliError(
+    "invalid_input",
+    `The config file at ${path} ${problem}.`,
+    "Fix it, delete it, or overwrite the value with: weglot config set <key> <value>.",
+  );
+}
+
+/** Read and JSON-parse the file into its raw object; an absent or empty file is {}. */
+function loadRaw(path: string): Record<string, unknown> {
   const text = readIfExists(path);
   if (null === text || "" === text.trim()) {
     return {};
   }
-
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    return (JSON.parse(text) ?? {}) as Record<string, unknown>;
   } catch {
-    throw new CliError("invalid_input", `The config file at ${path} is not valid JSON.`, "Fix it, or delete it to start over.");
+    throw invalidFile(path, "is not valid JSON");
   }
-
-  // A hand-edited file can hold anything: validate, so a bad value fails loudly here, not deep in a command.
-  const raw = (parsed ?? {}) as Record<string, unknown>;
-  const stored: StoredConfig = {};
-  if ("string" === typeof raw.environment) {
-    stored.environment = parseEnvironment(raw.environment);
-  }
-  if ("string" === typeof raw.region) {
-    stored.region = parseRegion(raw.region);
-  }
-  return stored;
 }
 
-/** Merge the patch into the stored config and write it, creating the directory. Returns the merged config. */
-export function saveStoredConfig(path: string, patch: StoredConfig): StoredConfig {
-  const next = { ...loadStoredConfig(path), ...patch };
+/** Read one stored value, naming the file in the error so a bad value is traceable, and fixable with `set`. */
+function storedValue<T>(parse: (value: string) => T, raw: Record<string, unknown>, key: string, path: string): T | undefined {
+  const value = raw[key];
+  if (undefined === value) {
+    return undefined;
+  }
+  try {
+    if ("string" !== typeof value) {
+      throw new Error();
+    }
+    return parse(value);
+  } catch {
+    throw invalidFile(path, `has an invalid ${key} (${JSON.stringify(value)})`);
+  }
+}
+
+export function loadStoredConfig(path: string): StoredConfig {
+  const raw = loadRaw(path);
+  return {
+    environment: storedValue(parseEnvironment, raw, "environment", path),
+    region: storedValue(parseRegion, raw, "region", path),
+  };
+}
+
+/**
+ * Set one key, after validating it, and write the file back. Every other field it held is kept —
+ * unknown keys a newer CLI or the user wrote, and even an invalid other value — so `set` always
+ * succeeds and can recover a file a bad value had made unreadable.
+ */
+export function saveKey(path: string, key: string, value: string): Record<string, unknown> {
+  const raw = loadRaw(path);
+  const validated = setKey({}, key, value) as Record<string, string>;
+  raw[key] = validated[key];
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`);
-  return next;
+  writeFileSync(path, `${JSON.stringify(raw, null, 2)}\n`);
+  return raw;
 }

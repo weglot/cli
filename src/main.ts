@@ -17,7 +17,7 @@ import { type ClaimFlags, claim } from "./commands/claim";
 import { config } from "./commands/config";
 import { type ConnectFlags, connect } from "./commands/connect";
 import { type InitFlags, init } from "./commands/init";
-import { configPath, loadStoredConfig, resolveConfig } from "./config";
+import { configPath, resolveHosts } from "./config";
 import { TECHNOLOGIES } from "./technologies";
 import { CliError, type CommandResult, render } from "./output";
 import { canPrompt, NO_PROMPT, type Prompt, TERMINAL_PROMPT } from "./prompt";
@@ -36,7 +36,7 @@ function promptFor(flags: OutputFlags): Prompt {
 
 /** The service hosts for this run, from the environment and the saved config. */
 function hostsForRun() {
-  return resolveConfig({}, process.env, loadStoredConfig(configPath())).hosts;
+  return resolveHosts(process.env, configPath());
 }
 
 function toCliError(error: unknown): CliError {

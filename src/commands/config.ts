@@ -1,15 +1,7 @@
-import {
-  type ConfigFlags,
-  type Region,
-  type ResolvedConfig,
-  loadStoredConfig,
-  resolveConfig,
-  saveStoredConfig,
-  setKey,
-} from "../config";
+import { type ResolvedConfig, resolveConfig, saveKey } from "../config";
 import { CliError, type CommandResult } from "../output";
 
-export type ConfigArgs = ConfigFlags & { action?: string; key?: string; value?: string };
+export type ConfigArgs = { action?: string; key?: string; value?: string };
 
 export type ConfigDeps = {
   /** Where the config file lives (configPath() in production; a temp file in tests). */
@@ -22,10 +14,6 @@ const READABLE: Record<string, (config: ResolvedConfig) => string> = {
   environment: (config) => config.environment,
 };
 
-function resolved(args: ConfigArgs, deps: ConfigDeps): ResolvedConfig {
-  return resolveConfig({ region: args.region as Region | undefined }, deps.env, loadStoredConfig(deps.path));
-}
-
 function requireKey(args: ConfigArgs, action: string): string {
   if (!args.key) {
     throw new CliError("invalid_input", `Missing key.`, `Pass a key, e.g. weglot config ${action} region.`);
@@ -37,7 +25,7 @@ export async function config(args: ConfigArgs, deps: ConfigDeps): Promise<Comman
   const action = args.action ?? "show";
 
   if ("show" === action) {
-    const config = resolved(args, deps);
+    const config = resolveConfig(deps.env, deps.path);
     return {
       message: `environment: ${config.environment}\nregion: ${config.region}\naccount API: ${config.hosts.account}`,
       next: "Change the default region with: weglot config set region <eu|us>",
@@ -51,8 +39,8 @@ export async function config(args: ConfigArgs, deps: ConfigDeps): Promise<Comman
     if (!read) {
       throw new CliError("invalid_input", `Cannot read "${key}".`, `Readable keys: ${Object.keys(READABLE).join(", ")}.`);
     }
-    const value = read(resolved(args, deps));
-    return { message: `${key}: ${value}`, next: `Override it once with --${key}, or persist it with: weglot config set ${key} <value>`, data: { [key]: value } };
+    const value = read(resolveConfig(deps.env, deps.path));
+    return { message: `${key}: ${value}`, next: `Change it with: weglot config set ${key} <value>`, data: { [key]: value } };
   }
 
   if ("set" === action) {
@@ -60,7 +48,7 @@ export async function config(args: ConfigArgs, deps: ConfigDeps): Promise<Comman
     if (undefined === args.value) {
       throw new CliError("invalid_input", `Missing value for "${key}".`, `Pass a value, e.g. weglot config set ${key} <value>.`);
     }
-    const stored = saveStoredConfig(deps.path, setKey(loadStoredConfig(deps.path), key, args.value));
+    const stored = saveKey(deps.path, key, args.value);
     return {
       message: `Saved ${key} = ${args.value}.`,
       next: `It is stored in ${deps.path} and used by default from now on.`,

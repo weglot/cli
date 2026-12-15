@@ -75,11 +75,14 @@ their `deps`; they never read `process.env` for a URL.
 
 Resolution order, strongest first:
 
-1. command-line flags (`--region`);
-2. environment variables: `WEGLOT_ENV`, `WEGLOT_REGION`, and the host overrides
+1. environment variables: `WEGLOT_ENV`, `WEGLOT_REGION`, and the host overrides
    `WEGLOT_ACCOUNT_URL`, `WEGLOT_SETTINGS_URL`, `WEGLOT_CDN_URL`, `WEGLOT_OAUTH_URL`;
-3. the saved config (`weglot config set …`, in `$XDG_CONFIG_HOME/weglot/config.json`);
-4. the defaults: `prod` and `eu`.
+2. the saved config (`weglot config set …`, in `$XDG_CONFIG_HOME/weglot/config.json`);
+3. the defaults: `prod` and `eu`.
+
+Host resolution (`resolveHosts`) depends only on the environment, so a stray
+`WEGLOT_REGION` never breaks a command that only needs hosts (`init`, `claim`,
+`connect`). The region is resolved separately, where a command actually uses it.
 
 **Staging is for Weglot developers only**, so it is not a public option: there
 is no `--env` flag and the help never mentions it. Point the CLI at staging with

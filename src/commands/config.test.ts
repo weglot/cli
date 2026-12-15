@@ -19,8 +19,8 @@ describe("config", () => {
     expect(result.data).toMatchObject({ environment: "prod", region: "eu", configPath: d.path });
   });
 
-  it("reflects a --region flag and WEGLOT_ENV in show", async () => {
-    const result = await config({ region: "us" }, deps({ WEGLOT_ENV: "staging" }));
+  it("reflects WEGLOT_REGION and WEGLOT_ENV in show", async () => {
+    const result = await config({}, deps({ WEGLOT_REGION: "us", WEGLOT_ENV: "staging" }));
 
     expect(result.data).toMatchObject({ region: "us", environment: "staging" });
   });
