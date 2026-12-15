@@ -86,10 +86,6 @@ is no `--env` flag and the help never mentions it. Point the CLI at staging with
 `WEGLOT_ENV=staging` (which flips every host to the `.dev` family), or override a
 single host with one of the `WEGLOT_*_URL` variables.
 
-> The staging `settings`, `cdn` and `oauth` hosts in `config.ts` are marked
-> `TODO(weglot)`: confirm them (production comes from the OpenAPI spec). Until
-> then, a `WEGLOT_*_URL` override takes precedence over any wrong default.
-
 ## Pull requests
 
 Keep PRs focused and reviewable: one concern per PR, with its tests. Write the

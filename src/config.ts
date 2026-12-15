@@ -30,7 +30,7 @@ export type Hosts = {
   oauth: string;
 };
 
-// Production is from the OpenAPI spec. TODO(weglot): confirm the staging settings, cdn and oauth hosts.
+// Production is from the OpenAPI spec; staging mirrors it on the .dev domain (confirmed by Weglot).
 const HOSTS: Record<Environment, Hosts> = {
   prod: {
     account: "https://account.api.weglot.com",
@@ -40,9 +40,9 @@ const HOSTS: Record<Environment, Hosts> = {
   },
   staging: {
     account: "https://account-staging.weglot.dev",
-    settings: "https://api-staging.weglot.dev/project-settings",
-    cdn: "https://cdn-staging.weglot.dev",
-    oauth: "https://auth-staging.weglot.dev",
+    settings: "https://api.weglot.dev/project-settings",
+    cdn: "https://cdn.weglot.dev",
+    oauth: "https://auth.weglot.dev",
   },
 };
 
