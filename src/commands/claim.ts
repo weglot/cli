@@ -8,6 +8,8 @@ export type ClaimFlags = { email?: string };
 export type ClaimDeps = {
   claimProject: typeof claimProject;
   fetchProjectApiBaseUrl: typeof fetchProjectApiBaseUrl;
+  /** Project settings host for the current environment: reveals the project's regional API host. */
+  settingsUrl: string;
   prompt: Prompt;
   cwd: string;
 };
@@ -24,7 +26,7 @@ export async function claim(flags: ClaimFlags, deps: ClaimDeps): Promise<Command
     );
   }
 
-  await deps.claimProject(await deps.fetchProjectApiBaseUrl(apiKey), apiKey, email);
+  await deps.claimProject(await deps.fetchProjectApiBaseUrl(deps.settingsUrl, apiKey), apiKey, email);
 
   return {
     message: `Invitation sent to ${email}.`,

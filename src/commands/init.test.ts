@@ -18,6 +18,8 @@ function app(dependencies: Record<string, string>, files: Record<string, string>
 function deps(cwd: string, prompt: Prompt = NO_PROMPT): InitDeps {
   return {
     cwd,
+    accountUrl: "https://account.api.weglot.com",
+    cdnUrl: "https://cdn.weglot.com",
     fetchDeployments: vi.fn().mockResolvedValue([
       { id: "eu", name: "Europe", apiBaseUrl: "https://eu.api.weglot.com" },
       { id: "us", name: "United States", apiBaseUrl: "https://us.api.weglot.com" },

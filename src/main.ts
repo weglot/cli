@@ -14,8 +14,10 @@ import {
   updateConnectHost,
 } from "./api";
 import { type ClaimFlags, claim } from "./commands/claim";
+import { config } from "./commands/config";
 import { type ConnectFlags, connect } from "./commands/connect";
 import { type InitFlags, init } from "./commands/init";
+import { configPath, resolveHosts } from "./config";
 import { TECHNOLOGIES } from "./technologies";
 import { CliError, type CommandResult, render } from "./output";
 import { canPrompt, NO_PROMPT, type Prompt, TERMINAL_PROMPT } from "./prompt";
@@ -30,6 +32,11 @@ function promptFor(flags: OutputFlags): Prompt {
   return canPrompt(flags, process.env, { stdin: Boolean(process.stdin.isTTY), stdout: Boolean(process.stdout.isTTY) })
     ? TERMINAL_PROMPT
     : NO_PROMPT;
+}
+
+/** The service hosts for this run, from the environment and the saved config. */
+function hostsForRun() {
+  return resolveHosts(process.env, configPath());
 }
 
 function toCliError(error: unknown): CliError {
@@ -68,22 +75,39 @@ export async function main(
       new Option("--technology <name>", "React for the Weglot React package, Other for the script; detected by default").choices(TECHNOLOGIES),
     )
     .action((flags: InitFlags & OutputFlags) =>
-      run(() =>
-        init(flags, { fetchDeployments, fetchLanguages, createSandbox, prompt: promptFor(flags), cwd: process.cwd() }),
-      ),
+      run(async () => {
+        const hosts = hostsForRun();
+        return init(flags, {
+          fetchDeployments,
+          fetchLanguages,
+          createSandbox,
+          accountUrl: hosts.account,
+          cdnUrl: hosts.cdn,
+          prompt: promptFor(flags),
+          cwd: process.cwd(),
+        });
+      }),
     );
 
   command("claim", "Invite the owner of the sandbox project, to keep it and start the trial")
     .option("--email <email>", "Your email")
     .action((flags: ClaimFlags & OutputFlags) =>
-      run(() => claim(flags, { claimProject, fetchProjectApiBaseUrl, prompt: promptFor(flags), cwd: process.cwd() })),
+      run(async () =>
+        claim(flags, {
+          claimProject,
+          fetchProjectApiBaseUrl,
+          settingsUrl: hostsForRun().settings,
+          prompt: promptFor(flags),
+          cwd: process.cwd(),
+        }),
+      ),
     );
 
   command("connect", "Serve the translations on subdomains of your website, with Weglot Connect")
     .option("--domain <domain>", "The domain your website is served on, e.g. www.example.com")
     .option("--check", "Check whether the translated subdomains are live")
     .action((flags: ConnectFlags & OutputFlags) =>
-      run(() =>
+      run(async () =>
         connect(flags, {
           fetchProjectSettings,
           fetchConnectHosts,
@@ -91,10 +115,19 @@ export async function main(
           updateConnectHost,
           finalizeConnectHost,
           deleteConnectHost,
+          settingsUrl: hostsForRun().settings,
           prompt: promptFor(flags),
           cwd: process.cwd(),
         }),
       ),
+    );
+
+  command("config", "Show or change the saved defaults, such as the region")
+    .argument("[action]", "show (default), get or set")
+    .argument("[key]", "the setting, e.g. region")
+    .argument("[value]", "the value, when setting")
+    .action((action: string | undefined, key: string | undefined, value: string | undefined) =>
+      run(async () => config({ action, key, value }, { path: configPath(), env: process.env })),
     );
 
   try {

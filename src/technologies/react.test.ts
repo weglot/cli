@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { detectProject } from ".";
 import { detectReact, reactProject } from "./react";
 
+const CDN = "https://cdn.weglot.com";
+
 function dir(files: Record<string, string> = {}): string {
   const cwd = mkdtempSync(join(tmpdir(), "weglot-react-"));
   for (const [name, content] of Object.entries(files)) {
@@ -26,15 +28,15 @@ describe("detectReact", () => {
     const project = detectReact(app(dependencies));
 
     expect(project).toMatchObject({ technology: "React", name, defaultWebsite });
-    expect(project?.setup("pk_1")).toContain(specifier);
+    expect(project?.setup("pk_1", CDN)).toContain(specifier);
   });
 
   it("shows every bundler for React forced without a bundler", () => {
     const project = reactProject(app({ react: "19" }));
 
     expect(project?.name).toBe("React");
-    expect(project?.setup("pk_1")).toContain("@weglot/translate-react/next");
-    expect(project?.setup("pk_1")).toContain("@weglot/translate-react/vite");
+    expect(project?.setup("pk_1", CDN)).toContain("@weglot/translate-react/next");
+    expect(project?.setup("pk_1", CDN)).toContain("@weglot/translate-react/vite");
   });
 
   it("reads React from the dev dependencies too", () => {
@@ -44,12 +46,12 @@ describe("detectReact", () => {
   });
 
   it("installs the package with the project's package manager", () => {
-    expect(detectReact(app({ react: "19", vite: "7" }))?.setup("pk_1")).toContain("npm install @weglot/translate-react");
-    expect(detectReact(app({ react: "19", vite: "7" }, { "pnpm-lock.yaml": "" }))?.setup("pk_1")).toContain("pnpm add @weglot/translate-react");
+    expect(detectReact(app({ react: "19", vite: "7" }))?.setup("pk_1", CDN)).toContain("npm install @weglot/translate-react");
+    expect(detectReact(app({ react: "19", vite: "7" }, { "pnpm-lock.yaml": "" }))?.setup("pk_1", CDN)).toContain("pnpm add @weglot/translate-react");
   });
 
   it("skips the install once the package is a dependency", () => {
-    expect(detectReact(app({ react: "19", vite: "7", "@weglot/translate-react": "0.3" }))?.setup("pk_1")).not.toContain("Install");
+    expect(detectReact(app({ react: "19", vite: "7", "@weglot/translate-react": "0.3" }))?.setup("pk_1", CDN)).not.toContain("Install");
   });
 
   it("is not a React project without React, without a bundler, or on Astro", () => {
@@ -73,7 +75,9 @@ describe("detectProject", () => {
       const project = detectProject(cwd);
 
       expect(project.technology).toBe("Other");
-      expect(project.setup("pk_1")).toContain("<script src=\"https://cdn.weglot.com/weglot.min.js?init=pk_1\"></script>");
+      expect(project.setup("pk_1", "https://cdn.weglot.com")).toContain(
+        "<script src=\"https://cdn.weglot.com/weglot.min.js?init=pk_1\"></script>",
+      );
     }
   });
 

@@ -9,19 +9,17 @@ export type DetectedProject = {
   /** What was recognised, such as "Next.js". */
   name: string;
   defaultWebsite: string;
-  /** How to install and wire Weglot, given the project's public key. */
-  setup: (publicKey: string) => string;
+  /** How to install and wire Weglot, given the project's public key and the CDN host serving the script. */
+  setup: (publicKey: string, cdnUrl: string) => string;
 };
-
-const DEFAULT_CDN_URL = "https://cdn.weglot.com";
 
 const OTHER: DetectedProject = {
   technology: "Other",
   name: "Other",
   defaultWebsite: "http://localhost:3000",
-  setup: (publicKey) => `Add the Weglot script to the <head> of every page (your root layout or HTML template):
+  setup: (publicKey, cdnUrl) => `Add the Weglot script to the <head> of every page (your root layout or HTML template):
 
-  <script src="${process.env.WEGLOT_CDN_URL || DEFAULT_CDN_URL}/weglot.min.js?init=${publicKey}"></script>`,
+  <script src="${cdnUrl}/weglot.min.js?init=${publicKey}"></script>`,
 };
 
 /** The technology forced with --technology, else React when sure of it, else the Javascript snippet. */
