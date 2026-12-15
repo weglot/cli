@@ -36,6 +36,11 @@ src/
   commands/         One file per command: pure logic, dependencies injected.
   api.ts            HTTP client: one function per endpoint, maps errors.
   config.ts         Resolves the environment, region and service hosts.
+  oauth.ts          OAuth 2.0 protocol: PKCE, discovery, DCR, token calls.
+  loopback.ts       Local HTTP server that catches the browser redirect.
+  browser.ts        Opens a URL in the user's default browser, per platform.
+  credentials.ts    Stores the OAuth tokens per environment, in a 0600 file.
+  auth.ts           getAccessToken: loads, refreshes and saves the tokens.
   output.ts         CliError, exit codes, and render() for text and --json.
   prompt.ts         The Prompt interface; disabled for agents and CI.
   env.ts            Reads and writes WEGLOT_API_KEY in .env, with a git guard.
@@ -88,6 +93,30 @@ Host resolution (`resolveHosts`) depends only on the environment, so a stray
 is no `--env` flag and the help never mentions it. Point the CLI at staging with
 `WEGLOT_ENV=staging` (which flips every host to the `.dev` family), or override a
 single host with one of the `WEGLOT_*_URL` variables.
+
+## Authentication
+
+`login` signs the user in with the OAuth 2.0 authorization code grant and PKCE
+(RFC 8252, the native-app flow), the only interactive grant the server offers:
+
+1. `oauth.ts` reads the authorization-server metadata (`discover`) and, the first
+   time, registers a public loopback client (`registerClient`, RFC 7591 dynamic
+   client registration) — so the CLI needs no pre-provisioned `client_id`. The
+   `client_id` is cached with the tokens and reused on later sign-ins.
+2. `loopback.ts` binds the first free port of a fixed set (the server pins each
+   redirect URI exactly, so the ports are registered up front) and waits for the
+   redirect. `browser.ts` opens the authorize URL; the user signs in.
+3. The code is exchanged for tokens (`exchangeCode`), stored per environment by
+   `credentials.ts` in `$XDG_CONFIG_HOME/weglot/credentials.json`, written
+   owner-only (`0600`). It is kept apart from `config.json`: config stays
+   non-secret, tokens never do.
+
+`auth.ts`'s `getAccessToken` is the single entry point for a valid token: it
+returns `WEGLOT_ACCESS_TOKEN` when set (for CI and agents, which cannot open a
+browser), else the stored token while fresh, else a refresh (Weglot rotates the
+refresh token, so the new set replaces the old). `logout` revokes the token and
+deletes the file. Account calls use `Authorization: Bearer`; a refused Bearer
+maps to `unauthenticated` (sign in again), not the project-key message.
 
 ## Pull requests
 

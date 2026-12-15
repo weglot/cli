@@ -1,6 +1,7 @@
 const EXIT_CODES = {
   invalid_input: 1,
   invalid_key: 1,
+  unauthenticated: 1,
   env_tracked: 1,
   already_claimed: 1,
   conflict: 1,

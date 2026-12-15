@@ -7,6 +7,7 @@ import {
   deleteConnectHost,
   fetchDeployments,
   fetchLanguages,
+  fetchMemberships,
   fetchProjectApiBaseUrl,
   finalizeConnectHost,
   fetchConnectHosts,
@@ -127,6 +128,27 @@ describe("fetchProjectApiBaseUrl", () => {
     respond(503, "");
 
     expect(await failure(fetchProjectApiBaseUrl(SETTINGS, "sk_1"))).toMatchObject({ code: "server_error", exitCode: 3 });
+  });
+});
+
+describe("fetchMemberships", () => {
+  it("lists the workspaces with a Bearer access token", async () => {
+    const workspaces = { "uuid-1": { slug: "acme", name: "Acme", role: "OWNER", deployment: { id: "eu", name: "Europe", engineBaseUrl: API } } };
+    const fetchMock = respond(200, workspaces);
+
+    expect(await fetchMemberships("https://account.api.weglot.com", "at")).toEqual(workspaces);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://account.api.weglot.com/users/me/memberships");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer at");
+  });
+
+  it("maps a refused token to an unauthenticated error, not a project-key error", async () => {
+    respond(401, "");
+
+    expect(await failure(fetchMemberships("https://account.api.weglot.com", "stale"))).toMatchObject({
+      code: "unauthenticated",
+      exitCode: 1,
+    });
   });
 });
 
