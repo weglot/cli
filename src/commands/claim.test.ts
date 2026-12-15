@@ -16,6 +16,7 @@ function project(env?: string): string {
 function deps(cwd: string, prompt: Prompt = NO_PROMPT): ClaimDeps {
   return {
     cwd,
+    settingsUrl: "https://api.weglot.com/project-settings",
     claimProject: vi.fn().mockResolvedValue(undefined),
     fetchProjectApiBaseUrl: vi.fn().mockResolvedValue("https://eu.api.weglot.com"),
     prompt,
@@ -36,7 +37,7 @@ describe("claim", () => {
 
     const result = await claim({ email: "a@b.co" }, d);
 
-    expect(d.fetchProjectApiBaseUrl).toHaveBeenCalledWith("sk_1");
+    expect(d.fetchProjectApiBaseUrl).toHaveBeenCalledWith("https://api.weglot.com/project-settings", "sk_1");
     expect(d.claimProject).toHaveBeenCalledWith("https://eu.api.weglot.com", "sk_1", "a@b.co");
     expect(result.next).toMatch(/accept the invitation/i);
   });

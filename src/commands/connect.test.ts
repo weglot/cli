@@ -33,6 +33,7 @@ function deps({ hosts = [], prompt = {}, key = true }: { hosts?: ConnectHost[]; 
   }
   return {
     cwd,
+    settingsUrl: "https://api.weglot.com/project-settings",
     prompt: { ...NO_PROMPT, ...prompt },
     fetchProjectSettings: vi.fn().mockResolvedValue({
       api_base_url: API,

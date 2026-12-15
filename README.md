@@ -51,6 +51,19 @@ Once the records are set, check that the subdomains are live:
 npx @weglot/cli connect --check
 ```
 
+## Configuration
+
+`weglot config` shows the saved defaults and where they live:
+
+```bash
+npx @weglot/cli config
+npx @weglot/cli config set region us   # eu (default) or us
+```
+
+Settings are stored in `$XDG_CONFIG_HOME/weglot/config.json` (by default
+`~/.config/weglot/config.json`). The project key stays in your project's `.env`,
+never here.
+
 ## For AI agents
 
 Run the commands non-interactively and read the JSON they print:
@@ -60,6 +73,7 @@ npx @weglot/cli init --deployment <id> --source <code> --target <code> --json
 npx @weglot/cli claim --email <email> --json
 npx @weglot/cli connect --domain <domain> --json
 npx @weglot/cli connect --check --json
+npx @weglot/cli config --json
 ```
 
 - **Always ask the user** where to store their data (`--deployment`, it cannot

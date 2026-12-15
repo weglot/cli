@@ -35,6 +35,7 @@ src/
   main.ts           Wires commander: one command() per subcommand, flags, deps.
   commands/         One file per command: pure logic, dependencies injected.
   api.ts            HTTP client: one function per endpoint, maps errors.
+  config.ts         Resolves the environment, region and service hosts.
   output.ts         CliError, exit codes, and render() for text and --json.
   prompt.ts         The Prompt interface; disabled for agents and CI.
   env.ts            Reads and writes WEGLOT_API_KEY in .env, with a git guard.
@@ -63,10 +64,31 @@ src/
 - **Comments say why, not what.** Short, and only where the reason isn't
   obvious from the code.
 
-## Pointing at another environment
+## Environments and hosts
 
-`WEGLOT_ACCOUNT_URL`, `WEGLOT_SETTINGS_URL` and `WEGLOT_CDN_URL` override the
-default hosts, for local or staging work.
+`config.ts` resolves everything host-related in one place: the environment, the
+region, and the service hosts (`account`, `settings`, `cdn`, `oauth`). The
+regional API hosts (`eu`/`us`) are never guessed — a workspace's region is
+discovered from the account service — so the resolver only holds the
+non-regional, per-environment hosts. Commands receive the resolved hosts through
+their `deps`; they never read `process.env` for a URL.
+
+Resolution order, strongest first:
+
+1. command-line flags (`--region`);
+2. environment variables: `WEGLOT_ENV`, `WEGLOT_REGION`, and the host overrides
+   `WEGLOT_ACCOUNT_URL`, `WEGLOT_SETTINGS_URL`, `WEGLOT_CDN_URL`, `WEGLOT_OAUTH_URL`;
+3. the saved config (`weglot config set …`, in `$XDG_CONFIG_HOME/weglot/config.json`);
+4. the defaults: `prod` and `eu`.
+
+**Staging is for Weglot developers only**, so it is not a public option: there
+is no `--env` flag and the help never mentions it. Point the CLI at staging with
+`WEGLOT_ENV=staging` (which flips every host to the `.dev` family), or override a
+single host with one of the `WEGLOT_*_URL` variables.
+
+> The staging `settings`, `cdn` and `oauth` hosts in `config.ts` are marked
+> `TODO(weglot)`: confirm them (production comes from the OpenAPI spec). Until
+> then, a `WEGLOT_*_URL` override takes precedence over any wrong default.
 
 ## Pull requests
 

@@ -10,6 +10,10 @@ export type InitDeps = {
   fetchDeployments: typeof fetchDeployments;
   fetchLanguages: typeof fetchLanguages;
   createSandbox: typeof createSandbox;
+  /** Global REST API host for the current environment: lists the deployments. */
+  accountUrl: string;
+  /** CDN host for the current environment: serves the script shown in the snippet. */
+  cdnUrl: string;
   prompt: Prompt;
   cwd: string;
 };
@@ -56,7 +60,7 @@ export async function init(flags: InitFlags, deps: InitDeps): Promise<CommandRes
 
   const addToGitignore = envNeedsGitignore(deps.cwd);
 
-  const deployments = await deps.fetchDeployments();
+  const deployments = await deps.fetchDeployments(deps.accountUrl);
   const ids = deployments.map(({ id }) => id).join(", ");
   const deploymentId =
     flags.deployment ??
@@ -89,7 +93,7 @@ export async function init(flags: InitFlags, deps: InitDeps): Promise<CommandRes
     target,
   });
   writeApiKey(deps.cwd, secretKey, addToGitignore);
-  const setup = project.setup(publicKey);
+  const setup = project.setup(publicKey, deps.cdnUrl);
 
   return {
     message: `Weglot sandbox project created, translating ${source} into ${target}. Its key is in .env as WEGLOT_API_KEY.\nIt translates up to 2000 words; claim it to keep it and start your trial.\n\n${setup}`,

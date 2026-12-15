@@ -14,8 +14,6 @@ export type ConnectHost = {
   connectHostDestinations: { host: string; dnsSet: boolean; certificateState: string | null }[];
 };
 
-const DEFAULT_ACCOUNT_URL = "https://account.api.weglot.com";
-const DEFAULT_SETTINGS_URL = "https://api.weglot.com/project-settings";
 const TIMEOUT_MS = 30_000;
 
 const FLAG_BY_FIELD: Record<string, string> = {
@@ -101,8 +99,8 @@ function invalidInput(violations: Violation[], serverMessage: string | undefined
 }
 
 /** A bare array: `member` only wraps collections in JSON-LD. */
-export async function fetchDeployments(): Promise<Deployment[]> {
-  return (await request(`${process.env.WEGLOT_ACCOUNT_URL || DEFAULT_ACCOUNT_URL}/public/deployments`)) as Deployment[];
+export async function fetchDeployments(accountUrl: string): Promise<Deployment[]> {
+  return (await request(`${accountUrl}/public/deployments`)) as Deployment[];
 }
 
 export async function fetchLanguages(apiBaseUrl: string): Promise<Language[]> {
@@ -130,15 +128,15 @@ function keyHeaders(apiKey: string, contentType?: string): Record<string, string
 }
 
 /** The project's own API host and language pairs, from its public settings. */
-export async function fetchProjectSettings(apiKey: string): Promise<ProjectSettings> {
+export async function fetchProjectSettings(settingsUrl: string, apiKey: string): Promise<ProjectSettings> {
   return (await request(
-    `${process.env.WEGLOT_SETTINGS_URL || DEFAULT_SETTINGS_URL}?api_key=${encodeURIComponent(apiKey)}`,
+    `${settingsUrl}?api_key=${encodeURIComponent(apiKey)}`,
     { headers: keyHeaders(apiKey) },
   )) as ProjectSettings;
 }
 
-export async function fetchProjectApiBaseUrl(apiKey: string): Promise<string> {
-  return (await fetchProjectSettings(apiKey)).api_base_url;
+export async function fetchProjectApiBaseUrl(settingsUrl: string, apiKey: string): Promise<string> {
+  return (await fetchProjectSettings(settingsUrl, apiKey)).api_base_url;
 }
 
 

@@ -20,6 +20,8 @@ export type ConnectDeps = {
   updateConnectHost: typeof updateConnectHost;
   finalizeConnectHost: typeof finalizeConnectHost;
   deleteConnectHost: typeof deleteConnectHost;
+  /** Project settings host for the current environment: reveals the project's regional API host. */
+  settingsUrl: string;
   prompt: Prompt;
   cwd: string;
 };
@@ -84,7 +86,7 @@ export async function connect(flags: ConnectFlags, deps: ConnectDeps): Promise<C
   const apiKey = requireApiKey(deps.cwd);
 
   if (flags.check) {
-    const { api_base_url } = await deps.fetchProjectSettings(apiKey);
+    const { api_base_url } = await deps.fetchProjectSettings(deps.settingsUrl, apiKey);
     return check(currentHost(await deps.fetchConnectHosts(api_base_url, apiKey)));
   }
 
@@ -98,7 +100,7 @@ export async function connect(flags: ConnectFlags, deps: ConnectDeps): Promise<C
   }
 
   const host = toHost(domain);
-  const { api_base_url: apiBaseUrl, languages } = await deps.fetchProjectSettings(apiKey);
+  const { api_base_url: apiBaseUrl, languages } = await deps.fetchProjectSettings(deps.settingsUrl, apiKey);
   const rootDomain = host.replace(/^www\./, "");
   const destinations = languages.map(({ uuid, language_to }) => ({
     languagePair: `/language-pairs/${uuid}`,

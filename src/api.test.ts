@@ -14,6 +14,7 @@ import {
 } from "./api";
 
 const API = "https://eu.api.weglot.com";
+const SETTINGS = "https://api.weglot.com/project-settings";
 
 function respond(status: number, body: unknown) {
   const fetchMock = vi.fn().mockResolvedValue(
@@ -38,20 +39,11 @@ afterEach(() => {
 });
 
 describe("fetchDeployments", () => {
-  it("lists the deployments from Account, at an overridable URL", async () => {
-    vi.stubEnv("WEGLOT_ACCOUNT_URL", "https://account.example.test");
+  it("lists the deployments from the given Account URL", async () => {
     // application/json lists are bare arrays: `member` only exists in JSON-LD.
     const fetchMock = respond(200, [{ id: "eu", name: "Europe", apiBaseUrl: API }]);
 
-    expect(await fetchDeployments()).toEqual([{ id: "eu", name: "Europe", apiBaseUrl: API }]);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://account.example.test/public/deployments");
-  });
-
-  it("calls production Account by default", async () => {
-    const fetchMock = respond(200, []);
-
-    await fetchDeployments();
-
+    expect(await fetchDeployments("https://account.api.weglot.com")).toEqual([{ id: "eu", name: "Europe", apiBaseUrl: API }]);
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://account.api.weglot.com/public/deployments");
   });
 });
@@ -119,7 +111,7 @@ describe("fetchProjectApiBaseUrl", () => {
   it("reads the project's API host from its settings", async () => {
     const fetchMock = respond(200, { product: "2.0", api_base_url: API });
 
-    expect(await fetchProjectApiBaseUrl("sk_1")).toBe(API);
+    expect(await fetchProjectApiBaseUrl(SETTINGS, "sk_1")).toBe(API);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.weglot.com/project-settings?api_key=sk_1");
     expect((init.headers as Record<string, string>).Authorization).toBe("Key sk_1");
@@ -128,13 +120,13 @@ describe("fetchProjectApiBaseUrl", () => {
   it("treats a refused key as invalid, not as something to retry", async () => {
     respond(401, "");
 
-    expect(await failure(fetchProjectApiBaseUrl("sk_revoked"))).toMatchObject({ code: "invalid_key", exitCode: 1 });
+    expect(await failure(fetchProjectApiBaseUrl(SETTINGS, "sk_revoked"))).toMatchObject({ code: "invalid_key", exitCode: 1 });
   });
 
   it("keeps a server failure retryable", async () => {
     respond(503, "");
 
-    expect(await failure(fetchProjectApiBaseUrl("sk_1"))).toMatchObject({ code: "server_error", exitCode: 3 });
+    expect(await failure(fetchProjectApiBaseUrl(SETTINGS, "sk_1"))).toMatchObject({ code: "server_error", exitCode: 3 });
   });
 });
 
