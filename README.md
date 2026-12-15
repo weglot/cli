@@ -69,8 +69,9 @@ npx @weglot/cli logout
 ```
 
 Tokens are kept in `$XDG_CONFIG_HOME/weglot/credentials.json` (by default
-`~/.config/weglot/credentials.json`), written owner-only. `logout` revokes them
-and removes the file.
+`~/.config/weglot/credentials.json`), written owner-only, one entry per
+environment. `logout` revokes this environment's refresh token and removes its
+entry (other environments' sign-ins stay).
 
 ## Configuration
 

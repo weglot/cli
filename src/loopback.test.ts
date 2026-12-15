@@ -43,18 +43,17 @@ describe("startLoopback", () => {
     expect(await code).toBe("the-code");
   });
 
-  it("rejects when the state does not match", async () => {
+  it("ignores a request with the wrong state and waits for the matching one", async () => {
     const lb = await loopback([await freePort()]);
-    // Attach the rejection handler before the request, since the callback rejects during the fetch.
-    const settled = lb.waitForCode("state-1").then(
-      () => undefined,
-      (error: unknown) => error,
-    );
+    const code = lb.waitForCode("state-1");
 
-    const response = await fetch(`${lb.redirectUri}?code=x&state=wrong`);
+    // A stray/stale request must not settle the sign-in in place of the real redirect.
+    const stray = await fetch(`${lb.redirectUri}?code=x&state=wrong`);
+    expect(stray.status).toBe(400);
 
-    expect(response.status).toBe(400);
-    expect(await settled).toMatchObject({ code: "unauthenticated" });
+    const matched = await fetch(`${lb.redirectUri}?code=the-code&state=state-1`);
+    expect(matched.status).toBe(200);
+    expect(await code).toBe("the-code");
   });
 
   it("rejects when the authorization server returns an error", async () => {

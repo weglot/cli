@@ -99,10 +99,11 @@ single host with one of the `WEGLOT_*_URL` variables.
 `login` signs the user in with the OAuth 2.0 authorization code grant and PKCE
 (RFC 8252, the native-app flow), the only interactive grant the server offers:
 
-1. `oauth.ts` reads the authorization-server metadata (`discover`) and, the first
-   time, registers a public loopback client (`registerClient`, RFC 7591 dynamic
-   client registration) — so the CLI needs no pre-provisioned `client_id`. The
-   `client_id` is cached with the tokens and reused on later sign-ins.
+1. `oauth.ts` reads the authorization-server metadata (`discover`) and registers
+   a public loopback client on each sign-in (`registerClient`, RFC 7591 dynamic
+   client registration) — so the CLI needs no pre-provisioned `client_id`. A
+   fresh client each time avoids a stored one going stale on the server; the
+   `client_id` is saved with the tokens because refresh and revoke need it.
 2. `loopback.ts` binds the first free port of a fixed set (the server pins each
    redirect URI exactly, so the ports are registered up front) and waits for the
    redirect. `browser.ts` opens the authorize URL; the user signs in.
@@ -114,9 +115,10 @@ single host with one of the `WEGLOT_*_URL` variables.
 `auth.ts`'s `getAccessToken` is the single entry point for a valid token: it
 returns `WEGLOT_ACCESS_TOKEN` when set (for CI and agents, which cannot open a
 browser), else the stored token while fresh, else a refresh (Weglot rotates the
-refresh token, so the new set replaces the old). `logout` revokes the token and
-deletes the file. Account calls use `Authorization: Bearer`; a refused Bearer
-maps to `unauthenticated` (sign in again), not the project-key message.
+refresh token, so the new set replaces the old). `logout` revokes this
+environment's refresh token and removes its entry (other environments' sign-ins
+stay). Account calls use `Authorization: Bearer`; a refused Bearer maps to
+`unauthenticated` (sign in again), not the project-key message.
 
 ## Pull requests
 

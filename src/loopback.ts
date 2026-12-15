@@ -76,23 +76,27 @@ export async function startLoopback(ports: readonly number[] = CALLBACK_PORTS): 
     }
 
     const params = url.searchParams;
-    const fail = (message: string): void => {
+
+    // Only our own redirect carries the expected state. Answer a stray or stale request (a leftover tab,
+    // a probe) but keep waiting, so it cannot settle the sign-in in place of the real redirect.
+    if (params.get("state") !== expectedState) {
+      response.writeHead(400, { "Content-Type": "text/plain" }).end("Unexpected request; ignoring.");
+      return;
+    }
+
+    const reject = (message: string): void => {
       response.writeHead(400, { "Content-Type": "text/plain" }).end(message);
       settle?.reject(new CliError("unauthenticated", message, "Run `weglot login` and try again."));
     };
 
     const error = params.get("error");
     if (error) {
-      fail(`Weglot refused the sign-in: ${params.get("error_description") ?? error}.`);
-      return;
-    }
-    if (params.get("state") !== expectedState) {
-      fail("The sign-in response did not match this request (state mismatch).");
+      reject(`Weglot refused the sign-in: ${params.get("error_description") ?? error}.`);
       return;
     }
     const code = params.get("code");
     if (!code) {
-      fail("The sign-in response carried no authorization code.");
+      reject("The sign-in response carried no authorization code.");
       return;
     }
 
