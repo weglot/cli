@@ -100,6 +100,7 @@ describe("init", () => {
     const d = deps(app({ react: "19" }), {
       choose: vi.fn().mockResolvedValue("us"),
       ask: vi.fn().mockResolvedValueOnce("en").mockResolvedValueOnce("fr"),
+      confirm: vi.fn(),
     });
 
     await init({}, d);
