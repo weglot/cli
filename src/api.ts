@@ -2,6 +2,7 @@ import { createApiClient, unwrap } from "./api/client";
 import type { components } from "./api/schema";
 import { CliError, RETRY } from "./output";
 import type { Technology } from "./technologies";
+import { USER_AGENT } from "./user-agent";
 
 /** A workspace as the API 2.0 returns it. */
 export type Workspace = components["schemas"]["Workspace-read.workspace"];
@@ -46,7 +47,7 @@ async function request(url: string, init: RequestInit = {}): Promise<unknown> {
   try {
     response = await fetch(url, {
       ...init,
-      headers: { Accept: "application/json", ...init.headers },
+      headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...init.headers },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (error) {

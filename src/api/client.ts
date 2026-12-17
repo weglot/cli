@@ -1,5 +1,6 @@
 import createClient, { type Client } from "openapi-fetch";
 import { CliError, RETRY } from "../output";
+import { USER_AGENT } from "../user-agent";
 import type { paths } from "./schema";
 
 const TIMEOUT_MS = 30_000;
@@ -40,10 +41,59 @@ export function createApiClient(options: { baseUrl: string; accessToken: string 
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     // API Platform serves JSON-LD unless asked for plain JSON, which matches the generated types.
-    headers: { Accept: "application/json", Authorization: `Bearer ${options.accessToken}` },
+    headers: { Accept: "application/json", Authorization: `Bearer ${options.accessToken}`, "User-Agent": USER_AGENT },
     fetch: fetchWithTimeout,
   });
   return client;
+}
+
+/**
+ * A raw, untyped request to the Weglot API, for the `weglot api` passthrough. The typed client only knows the paths in
+ * the spec; this forwards any method and path, so a new endpoint works the day it ships, without regenerating the CLI.
+ */
+export async function rawApiRequest(options: {
+  baseUrl: string;
+  accessToken: string;
+  method: string;
+  path: string;
+  body?: string;
+  query?: Record<string, string>;
+}): Promise<{ status: number; body: unknown }> {
+  const base = options.baseUrl.replace(/\/$/, "");
+  const url = new URL(`${base}${options.path.startsWith("/") ? "" : "/"}${options.path}`);
+  for (const [key, value] of Object.entries(options.query ?? {})) {
+    url.searchParams.set(key, value);
+  }
+
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    Authorization: `Bearer ${options.accessToken}`,
+    "User-Agent": USER_AGENT,
+  };
+  if (options.body !== undefined) {
+    // API Platform's PATCH operations accept only JSON Merge Patch; POST/PUT take plain JSON.
+    headers["Content-Type"] = "PATCH" === options.method.toUpperCase() ? "application/merge-patch+json" : "application/json";
+  }
+
+  const response = await fetchWithTimeout(url, { method: options.method, headers, body: options.body });
+  const text = await response.text();
+  let parsed: unknown = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // Not JSON (a proxy page, or plain text): hand back the raw text.
+      parsed = text;
+    }
+  }
+
+  if (!response.ok) {
+    // Keep the HTTP status and body on the error so a script reading --json can tell 404 from 400 and see the response.
+    const error = mapApiError(response.status, parsed);
+    error.details = { status: response.status, body: parsed };
+    throw error;
+  }
+  return { status: response.status, body: parsed };
 }
 
 /** Map an API 2.0 HTTP error to a CliError. A refused Bearer means the sign-in is stale, not a bad project key. */

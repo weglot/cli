@@ -16,8 +16,10 @@ import {
   finalizeConnectHost,
   updateConnectHost,
 } from "./api";
+import { rawApiRequest } from "./api/client";
 import { getAccessToken } from "./auth";
 import { openBrowser } from "./browser";
+import { type ApiFlags, apiCommand } from "./commands/api";
 import { type ClaimFlags, claim } from "./commands/claim";
 import { config } from "./commands/config";
 import { type ConnectFlags, connect } from "./commands/connect";
@@ -238,6 +240,27 @@ export async function main(
         const hosts = hostsForRun();
         const environment = environmentForRun();
         return projectsList({ getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, fetchProjects, accountUrl: hosts.account, environment }, { workspace: flags.workspace });
+      }),
+    );
+
+  withOutput(
+    program.command("api <path>").description("Call any Weglot API endpoint directly, e.g. api /workspaces/{workspaceUuid}/projects --workspace acme"),
+  )
+    .option("-X, --method <method>", "HTTP method (default GET, or POST with --data)")
+    .option("-d, --data <json>", "JSON request body")
+    .option("--workspace <slug>", "Target this workspace's regional host, and fill {workspaceUuid}")
+    .option("--paginate", "Ask the API for every item in one response")
+    .option("--yes", "Skip the confirmation for a write (POST/PUT/PATCH/DELETE)")
+    .option("--dry-run", "Preview a write without sending it")
+    .action((path: string, flags: ApiFlags & OutputFlags & { dryRun?: boolean }) =>
+      run(async () => {
+        const hosts = hostsForRun();
+        const environment = environmentForRun();
+        return apiCommand(
+          { getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, request: rawApiRequest, accountUrl: hosts.account, environment, prompt: promptFor(flags), canPrompt: interactive(flags) },
+          path,
+          { method: flags.method, data: flags.data, workspace: flags.workspace, paginate: flags.paginate, yes: flags.yes, dryRun: flags.dryRun, json: flags.json },
+        );
       }),
     );
 
