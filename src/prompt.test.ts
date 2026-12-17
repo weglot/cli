@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canPrompt } from "./prompt";
+import { canPrompt, NO_PROMPT } from "./prompt";
 
 const terminal = { stdin: true, stdout: true };
+
+describe("NO_PROMPT", () => {
+  it("answers undefined to confirm, never blocking", async () => {
+    expect(await NO_PROMPT.confirm("Delete?")).toBeUndefined();
+  });
+});
 
 describe("canPrompt", () => {
   it("prompts in an interactive terminal", () => {
