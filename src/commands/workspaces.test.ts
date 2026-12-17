@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Membership } from "../api";
 import { CliError } from "../output";
-import { resolveWorkspace, type WorkspacesGetDeps, type WorkspacesListDeps, workspacesGet, workspacesList } from "./workspaces";
+import { NO_PROMPT } from "../prompt";
+import {
+  resolveWorkspace,
+  type WorkspacesCreateDeps,
+  type WorkspacesDeleteDeps,
+  type WorkspacesGetDeps,
+  type WorkspacesListDeps,
+  workspacesCreate,
+  workspacesDelete,
+  workspacesGet,
+  workspacesList,
+} from "./workspaces";
 
 function membership(overrides: Partial<Membership> = {}): Membership {
   return {
@@ -101,5 +112,73 @@ describe("workspacesGet", () => {
 
     await expect(workspacesGet(deps, "ghost")).rejects.toMatchObject({ code: "invalid_input" });
     expect(fetchWorkspace).not.toHaveBeenCalled();
+  });
+});
+
+describe("workspacesCreate", () => {
+  it("creates a workspace with --yes", async () => {
+    const createWorkspace = vi.fn().mockResolvedValue({ name: "Gamma", slug: "gamma" });
+    const deps = { ...listDeps(TWO), prompt: NO_PROMPT, canPrompt: false, createWorkspace } as WorkspacesCreateDeps;
+
+    const result = await workspacesCreate(deps, { name: "Gamma", yes: true });
+
+    expect(createWorkspace).toHaveBeenCalledWith("https://account.api.weglot.com", "at", { name: "Gamma" });
+    expect(result.message).toContain('Created workspace "Gamma"');
+  });
+
+  it("previews with --dry-run without creating", async () => {
+    const createWorkspace = vi.fn();
+    const deps = { ...listDeps(TWO), prompt: NO_PROMPT, canPrompt: false, createWorkspace } as WorkspacesCreateDeps;
+
+    const result = await workspacesCreate(deps, { name: "Gamma", dryRun: true });
+
+    expect(result.message).toContain("Dry run");
+    expect(createWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("requires a name", async () => {
+    const createWorkspace = vi.fn();
+    const deps = { ...listDeps(TWO), prompt: NO_PROMPT, canPrompt: false, createWorkspace } as WorkspacesCreateDeps;
+
+    await expect(workspacesCreate(deps, { yes: true })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(createWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("refuses without --yes when it cannot prompt", async () => {
+    const createWorkspace = vi.fn();
+    const deps = { ...listDeps(TWO), prompt: NO_PROMPT, canPrompt: false, createWorkspace } as WorkspacesCreateDeps;
+
+    await expect(workspacesCreate(deps, { name: "Gamma" })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(createWorkspace).not.toHaveBeenCalled();
+  });
+});
+
+describe("workspacesDelete", () => {
+  it("deletes a workspace with --yes, from its regional host", async () => {
+    const deleteWorkspace = vi.fn().mockResolvedValue(undefined);
+    const deps = { ...listDeps(TWO), prompt: NO_PROMPT, canPrompt: false, deleteWorkspace } as WorkspacesDeleteDeps;
+
+    const result = await workspacesDelete(deps, "beta", { yes: true });
+
+    expect(deleteWorkspace).toHaveBeenCalledWith("https://us.api.weglot.com", "at", "uuid-2");
+    expect(result.message).toContain('Deleted workspace "beta"');
+  });
+
+  it("previews with --dry-run without deleting", async () => {
+    const deleteWorkspace = vi.fn();
+    const deps = { ...listDeps(TWO), prompt: NO_PROMPT, canPrompt: false, deleteWorkspace } as WorkspacesDeleteDeps;
+
+    const result = await workspacesDelete(deps, "beta", { dryRun: true });
+
+    expect(result.message).toContain("Dry run");
+    expect(deleteWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("errors on an unknown workspace without deleting", async () => {
+    const deleteWorkspace = vi.fn();
+    const deps = { ...listDeps(TWO), prompt: NO_PROMPT, canPrompt: false, deleteWorkspace } as WorkspacesDeleteDeps;
+
+    await expect(workspacesDelete(deps, "ghost", { yes: true })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(deleteWorkspace).not.toHaveBeenCalled();
   });
 });

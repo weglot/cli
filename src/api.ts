@@ -189,6 +189,63 @@ export async function fetchProjects(engineBaseUrl: string, accessToken: string, 
   return projects as Project[];
 }
 
+// --- Write operations (create / delete) ---
+// The platform team is exposing these on the CLI-tagged spec. The signatures are provisional: once the
+// spec is regenerated (`pnpm spec:pull && generate`), each body calls the typed client, like the reads above.
+// Until then they throw, so the commands can be built and tested against mocked deps (API-first).
+const notYet = () =>
+  new CliError(
+    "server_error",
+    "This write is not available in this build of the CLI yet.",
+    "The endpoint is being added to the Weglot CLI API spec; update the CLI once it ships.",
+  );
+
+/** Input for creating a workspace. Provisional until the create operation is in the spec. */
+export type NewWorkspace = { name: string };
+
+/** Create a workspace in the signed-in account. */
+export async function createWorkspace(accountUrl: string, accessToken: string, input: NewWorkspace): Promise<Workspace> {
+  void accountUrl;
+  void accessToken;
+  void input;
+  throw notYet();
+}
+
+/** Delete a workspace, from its regional engine host. */
+export async function deleteWorkspace(engineBaseUrl: string, accessToken: string, uuid: string): Promise<void> {
+  void engineBaseUrl;
+  void accessToken;
+  void uuid;
+  throw notYet();
+}
+
+/** Read one project by uuid, from its workspace's regional engine host. */
+export async function fetchProject(engineBaseUrl: string, accessToken: string, uuid: string): Promise<Project> {
+  void engineBaseUrl;
+  void accessToken;
+  void uuid;
+  throw notYet();
+}
+
+/** Input for creating a project. Provisional until the create operation is in the spec. */
+export type NewProject = { name: string; website?: string; workspaceUuid: string };
+
+/** Create a project in a workspace, on that workspace's regional engine host. */
+export async function createProject(engineBaseUrl: string, accessToken: string, input: NewProject): Promise<Project> {
+  void engineBaseUrl;
+  void accessToken;
+  void input;
+  throw notYet();
+}
+
+/** Delete a project by uuid, from its workspace's regional engine host. */
+export async function deleteProject(engineBaseUrl: string, accessToken: string, uuid: string): Promise<void> {
+  void engineBaseUrl;
+  void accessToken;
+  void uuid;
+  throw notYet();
+}
+
 /** The project's own API host and language pairs, from its public settings. */
 export async function fetchProjectSettings(settingsUrl: string, apiKey: string): Promise<ProjectSettings> {
   return (await request(

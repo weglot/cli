@@ -1,6 +1,8 @@
-import type { fetchMemberships, fetchWorkspace, Membership } from "../api";
+import type { createWorkspace, deleteWorkspace, fetchMemberships, fetchWorkspace, Membership } from "../api";
 import type { Environment } from "../config";
+import { confirmWrite, type WriteFlags } from "../confirm";
 import { CliError, type CommandResult } from "../output";
+import type { Prompt } from "../prompt";
 
 /** A workspace resolved from the user's memberships, with the region and regional host its projects live on. */
 export type ResolvedWorkspace = { uuid: string; slug: string; name: string; role: string | null; region: string | null; engineBaseUrl: string };
@@ -83,5 +85,54 @@ export async function workspacesGet(deps: WorkspacesGetDeps, reference: string):
     message: `Workspace ${workspace.slug || workspace.uuid}:\n${lines.join("\n")}`,
     next: `List its projects with: weglot projects list --workspace ${workspace.slug || workspace.uuid}.`,
     data: { workspace: { ...full, uuid: workspace.uuid, role: workspace.role, region: workspace.region, host: workspace.engineBaseUrl } },
+  };
+}
+
+type WriteDeps = { prompt: Prompt; canPrompt: boolean };
+export type WorkspacesCreateDeps = AccountDeps & WriteDeps & { createWorkspace: typeof createWorkspace };
+export type WorkspacesDeleteDeps = AccountDeps & WriteDeps & { deleteWorkspace: typeof deleteWorkspace };
+
+export async function workspacesCreate(deps: WorkspacesCreateDeps, flags: WriteFlags & { name?: string }): Promise<CommandResult> {
+  const token = await deps.getAccessToken();
+  const name = flags.name?.trim() || (deps.canPrompt ? (await deps.prompt.ask("Workspace name?"))?.trim() : undefined);
+  if (!name) {
+    throw new CliError("invalid_input", "A workspace name is required.", "Pass --name <name>.");
+  }
+
+  const outcome = await confirmWrite(deps, flags, {
+    preview: `Would create workspace "${name}".`,
+    question: `Create workspace "${name}"?`,
+  });
+  if (!outcome.proceed) {
+    return outcome.result;
+  }
+
+  const workspace = await deps.createWorkspace(deps.accountUrl, token, { name });
+  return {
+    message: `Created workspace "${workspace.name ?? name}"${workspace.slug ? ` (${workspace.slug})` : ""}.`,
+    next: "List your workspaces with: weglot workspaces list.",
+    data: { workspace },
+  };
+}
+
+export async function workspacesDelete(deps: WorkspacesDeleteDeps, reference: string, flags: WriteFlags): Promise<CommandResult> {
+  const token = await deps.getAccessToken();
+  const memberships = await deps.fetchMemberships(deps.accountUrl, token);
+  const workspace = resolveWorkspace(memberships, reference);
+  const ref = workspace.slug || workspace.uuid;
+
+  const outcome = await confirmWrite(deps, flags, {
+    preview: `Would delete workspace "${ref}" (${workspace.name}) and all its projects.`,
+    question: `Delete workspace "${ref}" and all its projects? This cannot be undone.`,
+  });
+  if (!outcome.proceed) {
+    return outcome.result;
+  }
+
+  await deps.deleteWorkspace(workspace.engineBaseUrl, token, workspace.uuid);
+  return {
+    message: `Deleted workspace "${ref}".`,
+    next: "List your workspaces with: weglot workspaces list.",
+    data: { deleted: { uuid: workspace.uuid, slug: workspace.slug } },
   };
 }
