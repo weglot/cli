@@ -28,7 +28,8 @@ export const TERMINAL_PROMPT: Prompt = {
   ask: async (message, placeholder) => answered(await text({ message, placeholder })).trim() || undefined,
   choose: async (message, options) => answered(await select({ message, options })),
   confirm: async (message) => {
-    const answer = await confirm({ message });
+    // Default to "no" so a bare Enter or a reflexive keypress declines; every write, destructive or not, must be chosen on purpose.
+    const answer = await confirm({ message, initialValue: false });
     if (isCancel(answer)) {
       throw new CliError("cancelled", "Cancelled.", "Rerun the command when you are ready.");
     }
