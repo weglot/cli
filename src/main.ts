@@ -250,14 +250,16 @@ export async function main(
     .option("-d, --data <json>", "JSON request body")
     .option("--workspace <slug>", "Target this workspace's regional host, and fill {workspaceUuid}")
     .option("--paginate", "Ask the API for every item in one response")
-    .action((path: string, flags: ApiFlags & OutputFlags) =>
+    .option("--yes", "Skip the confirmation for a write (POST/PUT/PATCH/DELETE)")
+    .option("--dry-run", "Preview a write without sending it")
+    .action((path: string, flags: ApiFlags & OutputFlags & { dryRun?: boolean }) =>
       run(async () => {
         const hosts = hostsForRun();
         const environment = environmentForRun();
         return apiCommand(
-          { getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, request: rawApiRequest, accountUrl: hosts.account, environment },
+          { getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, request: rawApiRequest, accountUrl: hosts.account, environment, prompt: promptFor(flags), canPrompt: interactive(flags) },
           path,
-          { method: flags.method, data: flags.data, workspace: flags.workspace, paginate: flags.paginate },
+          { method: flags.method, data: flags.data, workspace: flags.workspace, paginate: flags.paginate, yes: flags.yes, dryRun: flags.dryRun, json: flags.json },
         );
       }),
     );

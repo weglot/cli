@@ -71,7 +71,8 @@ export async function rawApiRequest(options: {
     "User-Agent": USER_AGENT,
   };
   if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
+    // API Platform's PATCH operations accept only JSON Merge Patch; POST/PUT take plain JSON.
+    headers["Content-Type"] = "PATCH" === options.method.toUpperCase() ? "application/merge-patch+json" : "application/json";
   }
 
   const response = await fetchWithTimeout(url, { method: options.method, headers, body: options.body });
@@ -87,7 +88,10 @@ export async function rawApiRequest(options: {
   }
 
   if (!response.ok) {
-    throw mapApiError(response.status, parsed);
+    // Keep the HTTP status and body on the error so a script reading --json can tell 404 from 400 and see the response.
+    const error = mapApiError(response.status, parsed);
+    error.details = { status: response.status, body: parsed };
+    throw error;
   }
   return { status: response.status, body: parsed };
 }

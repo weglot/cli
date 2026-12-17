@@ -213,12 +213,23 @@ describe("rawApiRequest", () => {
     expect(init.body).toBe('{"name":"Blog"}');
   });
 
-  it("maps an HTTP error to a CliError", async () => {
+  it("maps an HTTP error to a CliError that keeps the status and body", async () => {
     respond(404, { detail: "Not found" });
 
     const error = await failure(rawApiRequest({ baseUrl: API, accessToken: "at", method: "GET", path: "/nope" }));
 
     expect(error.code).toBe("invalid_input");
+    expect(error.details).toEqual({ status: 404, body: { detail: "Not found" } });
+  });
+
+  it("sends JSON Merge Patch for PATCH, plain JSON otherwise", async () => {
+    const patch = respond(200, {});
+    await rawApiRequest({ baseUrl: API, accessToken: "at", method: "PATCH", path: "/projects/settings", body: "{}" });
+    expect(((patch.mock.calls[0] as [URL, RequestInit])[1].headers as Record<string, string>)["Content-Type"]).toBe("application/merge-patch+json");
+
+    const put = respond(200, {});
+    await rawApiRequest({ baseUrl: API, accessToken: "at", method: "PUT", path: "/x", body: "{}" });
+    expect(((put.mock.calls[0] as [URL, RequestInit])[1].headers as Record<string, string>)["Content-Type"]).toBe("application/json");
   });
 
   it("returns plain text when the response is not JSON", async () => {
