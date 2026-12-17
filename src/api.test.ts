@@ -9,6 +9,8 @@ import {
   fetchLanguages,
   fetchMemberships,
   fetchProjectApiBaseUrl,
+  fetchProjects,
+  fetchWorkspace,
   finalizeConnectHost,
   fetchConnectHosts,
   updateConnectHost,
@@ -150,6 +152,39 @@ describe("fetchMemberships", () => {
       code: "unauthenticated",
       exitCode: 1,
     });
+  });
+});
+
+describe("fetchWorkspace", () => {
+  it("reads a workspace from its regional host with a Bearer token", async () => {
+    const fetchMock = respond(200, { uuid: "w-1", slug: "acme", name: "Acme" });
+
+    const workspace = await fetchWorkspace("https://eu.api.weglot.com", "at", "w-1");
+
+    expect(workspace.slug).toBe("acme");
+    const request = fetchMock.mock.calls[0]?.[0] as Request;
+    expect(request.url).toBe("https://eu.api.weglot.com/workspaces/w-1");
+    expect(request.headers.get("Authorization")).toBe("Bearer at");
+  });
+});
+
+describe("fetchProjects", () => {
+  it("lists the projects of a workspace from its regional host", async () => {
+    const fetchMock = respond(200, [{ uuid: "p-1", slug: "site", name: "Site" }]);
+
+    const projects = await fetchProjects("https://us.api.weglot.com", "at", "w-2");
+
+    expect(projects).toHaveLength(1);
+    const request = fetchMock.mock.calls[0]?.[0] as Request;
+    // pagination=false so the whole list comes back, not just the first 30.
+    expect(request.url).toBe("https://us.api.weglot.com/workspaces/w-2/projects?pagination=false");
+    expect(request.headers.get("Authorization")).toBe("Bearer at");
+  });
+
+  it("fails clearly if the engine returns a JSON-LD object instead of an array", async () => {
+    respond(200, { "hydra:member": [{ uuid: "p-1" }] });
+
+    await expect(fetchProjects("https://us.api.weglot.com", "at", "w-2")).rejects.toMatchObject({ code: "server_error" });
   });
 });
 

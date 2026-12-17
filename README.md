@@ -140,6 +140,11 @@ weglot login          Sign in to your Weglot account in the browser
 weglot logout         Sign out and revoke the stored tokens
 weglot whoami         Show the account you are signed in as, and its workspaces
 
+weglot workspaces list            List the workspaces you can access
+weglot workspaces get <workspace> Show one workspace, by slug or uuid
+weglot projects list
+  --workspace <slug>  The workspace, by slug or uuid; needed when you have several
+
 All: --yes (never prompt, confirm any replacement), --json (print one JSON object, never prompt)
 ```
 

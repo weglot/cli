@@ -1,6 +1,12 @@
 import { createApiClient, unwrap } from "./api/client";
+import type { components } from "./api/schema";
 import { CliError, RETRY } from "./output";
 import type { Technology } from "./technologies";
+
+/** A workspace as the API 2.0 returns it. */
+export type Workspace = components["schemas"]["Workspace-read.workspace"];
+/** A project as the API 2.0 returns it. */
+export type Project = components["schemas"]["Project-read.project"];
 
 export type Deployment = { id: string; name: string; apiBaseUrl: string };
 export type Language = { code: string; name: string };
@@ -166,6 +172,26 @@ export async function fetchMemberships(accountUrl: string, accessToken: string):
       },
     ]),
   );
+}
+
+/** One workspace, read from its own regional engine host (the membership's `deployment.engineBaseUrl`). */
+export async function fetchWorkspace(engineBaseUrl: string, accessToken: string, uuid: string): Promise<Workspace> {
+  const client = createApiClient({ baseUrl: engineBaseUrl, accessToken });
+  return unwrap(await client.GET("/workspaces/{uuid}", { params: { path: { uuid } } }));
+}
+
+/** The projects of a workspace, read from that workspace's regional engine host. */
+export async function fetchProjects(engineBaseUrl: string, accessToken: string, workspaceUuid: string): Promise<Project[]> {
+  const client = createApiClient({ baseUrl: engineBaseUrl, accessToken });
+  // `pagination: false` returns every project in one response; without it the engine pages 30 at a time, so the list would be cut off.
+  const projects = await unwrap(await client.GET("/workspaces/{workspaceUuid}/projects", { params: { path: { workspaceUuid }, query: { pagination: false } } }));
+  // The spec documents both a JSON array and a JSON-LD collection. We ask for plain JSON, so it is the array; but if a
+  // proxy or a client change ever drops that Accept, the engine returns a Hydra object and `.map` would crash as
+  // "unexpected". Guard it so the failure is explicit.
+  if (!Array.isArray(projects)) {
+    throw new CliError("server_error", "Weglot returned the projects in an unexpected format.", RETRY);
+  }
+  return projects as Project[];
 }
 
 /** The project's own API host and language pairs, from its public settings. */
