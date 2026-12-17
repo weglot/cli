@@ -185,7 +185,12 @@ export async function fetchProjects(engineBaseUrl: string, accessToken: string, 
   const client = createApiClient({ baseUrl: engineBaseUrl, accessToken });
   // `pagination: false` returns every project in one response; without it the engine pages 30 at a time, so the list would be cut off.
   const projects = await unwrap(await client.GET("/workspaces/{workspaceUuid}/projects", { params: { path: { workspaceUuid }, query: { pagination: false } } }));
-  // The spec documents both a JSON array and a JSON-LD collection; we ask for plain JSON, so it is the array.
+  // The spec documents both a JSON array and a JSON-LD collection. We ask for plain JSON, so it is the array; but if a
+  // proxy or a client change ever drops that Accept, the engine returns a Hydra object and `.map` would crash as
+  // "unexpected". Guard it so the failure is explicit.
+  if (!Array.isArray(projects)) {
+    throw new CliError("server_error", "Weglot returned the projects in an unexpected format.", RETRY);
+  }
   return projects as Project[];
 }
 

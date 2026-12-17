@@ -211,8 +211,8 @@ export async function main(
       }),
     );
 
-  const withOutput = (subcommand: Command) =>
-    subcommand.option("--yes", "Never prompt, and confirm any replacement").option("--json", "Print one JSON object, never prompt");
+  // Read-only commands never prompt, so --yes would do nothing; it arrives with the write commands. They take --json only.
+  const withOutput = (subcommand: Command) => subcommand.option("--json", "Print one JSON object, never prompt");
 
   const workspaces = program.command("workspaces").description("List and inspect your Weglot workspaces");
   withOutput(workspaces.command("list").description("List the workspaces you can access")).action(() =>

@@ -180,6 +180,12 @@ describe("fetchProjects", () => {
     expect(request.url).toBe("https://us.api.weglot.com/workspaces/w-2/projects?pagination=false");
     expect(request.headers.get("Authorization")).toBe("Bearer at");
   });
+
+  it("fails clearly if the engine returns a JSON-LD object instead of an array", async () => {
+    respond(200, { "hydra:member": [{ uuid: "p-1" }] });
+
+    await expect(fetchProjects("https://us.api.weglot.com", "at", "w-2")).rejects.toMatchObject({ code: "server_error" });
+  });
 });
 
 describe("claimProject", () => {

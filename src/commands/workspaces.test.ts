@@ -63,6 +63,32 @@ describe("resolveWorkspace", () => {
   it("errors when the account has no workspaces", () => {
     expect(() => resolveWorkspace({})).toThrow(/no workspaces/i);
   });
+
+  it("refuses an ambiguous slug shared across regions, and asks for the uuid", () => {
+    const collide = {
+      "uuid-eu": membership({ slug: "acme", name: "Acme EU" }),
+      "uuid-us": membership({ slug: "acme", name: "Acme US", deployment: { id: "us", name: "US", engineBaseUrl: "https://us.api.weglot.com" } }),
+    };
+    const error = (() => {
+      try {
+        resolveWorkspace(collide, "acme");
+      } catch (e) {
+        return e as CliError;
+      }
+    })();
+    expect(error?.code).toBe("invalid_input");
+    expect(error?.message).toContain("different regions");
+    expect(error?.next).toContain("uuid-eu");
+    expect(error?.next).toContain("uuid-us");
+  });
+
+  it("still resolves by uuid when a slug is ambiguous", () => {
+    const collide = {
+      "uuid-eu": membership({ slug: "acme" }),
+      "uuid-us": membership({ slug: "acme", deployment: { id: "us", name: "US", engineBaseUrl: "https://us.api.weglot.com" } }),
+    };
+    expect(resolveWorkspace(collide, "uuid-us").region).toBe("us");
+  });
 });
 
 describe("workspacesList", () => {
