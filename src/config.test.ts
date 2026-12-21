@@ -31,7 +31,7 @@ describe("resolveConfig", () => {
     const config = resolveConfig({ WEGLOT_ENV: "staging" }, file({ environment: "prod" }));
 
     expect(config.environment).toBe("staging");
-    expect(config.hosts.account).toBe("https://account-staging.weglot.dev");
+    expect(config.hosts.account).toBe("https://account.api.weglot.dev");
     expect(config.hosts.cdn).toContain(".weglot.dev");
   });
 
@@ -52,7 +52,7 @@ describe("resolveHosts", () => {
   it("resolves the hosts from the environment, ignoring the region entirely", () => {
     // A bad region, in the env or the file, must not break a command that only needs hosts.
     expect(resolveHosts({ WEGLOT_REGION: "nope" }, file({ region: "mars" })).account).toBe("https://account.api.weglot.com");
-    expect(resolveHosts({ WEGLOT_ENV: "staging" }, file()).account).toBe("https://account-staging.weglot.dev");
+    expect(resolveHosts({ WEGLOT_ENV: "staging" }, file()).account).toBe("https://account.api.weglot.dev");
   });
 
   it("still fails on an invalid environment, which does change the hosts", () => {
