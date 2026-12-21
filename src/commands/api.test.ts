@@ -80,15 +80,6 @@ describe("apiCommand", () => {
     expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: "DELETE" }));
   });
 
-  it("adds pagination=false with --paginate", async () => {
-    const request = vi.fn().mockResolvedValue({ status: 200, body: [] });
-    const d = deps({ request });
-
-    await apiCommand(d, "/workspaces/{workspaceUuid}/projects", { workspace: "beta", paginate: true });
-
-    expect(request).toHaveBeenCalledWith(expect.objectContaining({ query: { pagination: "false" } }));
-  });
-
   it("refuses a write in a non-interactive run without --yes", async () => {
     const request = vi.fn();
     const d = deps({ request });

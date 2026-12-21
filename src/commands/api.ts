@@ -9,7 +9,7 @@ import { resolveWorkspace } from "./workspaces";
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const PLACEHOLDER = "{workspaceUuid}";
 
-export type ApiFlags = { method?: string; data?: string; workspace?: string; paginate?: boolean; yes?: boolean; dryRun?: boolean; json?: boolean };
+export type ApiFlags = { method?: string; data?: string; workspace?: string; yes?: boolean; dryRun?: boolean; json?: boolean };
 
 export type ApiDeps = {
   getAccessToken: () => Promise<string>;
@@ -21,10 +21,9 @@ export type ApiDeps = {
   canPrompt: boolean;
 };
 
-/** Call any Weglot API endpoint directly, in the spirit of `gh api`: a generic forwarder, so a new endpoint works the
- *  day it ships without regenerating the CLI. --workspace selects the regional host and fills the {workspaceUuid}. */
+/** Call any Weglot API endpoint directly, like `gh api`: a generic forwarder, so a new endpoint works the day it ships. */
 export async function apiCommand(deps: ApiDeps, path: string, flags: ApiFlags): Promise<CommandResult> {
-  // Default GET, or POST when a body is given — the same rule as `gh api`.
+  // Default GET, POST when there is a body, as `gh api` does.
   const method = (flags.method ?? (flags.data === undefined ? "GET" : "POST")).toUpperCase();
   if (!METHODS.has(method)) {
     throw new CliError("invalid_input", `Unknown HTTP method "${method}".`, `Use one of: ${[...METHODS].join(", ")}.`);
@@ -39,9 +38,7 @@ export async function apiCommand(deps: ApiDeps, path: string, flags: ApiFlags): 
 
   const token = await deps.getAccessToken();
 
-  // The account host serves account-level endpoints; a {workspaceUuid} in the path (or --workspace) switches to that
-  // workspace's regional host and fills the placeholder (as `gh api` fills {owner}/{repo}). Resolving whenever the
-  // placeholder is present means the help example works without --workspace when the account has a single workspace.
+  // The account host serves account-level endpoints; --workspace (or a {workspaceUuid} to fill) switches to a workspace's regional host.
   let baseUrl = deps.accountUrl;
   let resolvedPath = path;
   if (flags.workspace !== undefined || path.includes(PLACEHOLDER)) {
@@ -51,8 +48,7 @@ export async function apiCommand(deps: ApiDeps, path: string, flags: ApiFlags): 
     resolvedPath = resolvedPath.replaceAll(PLACEHOLDER, workspace.uuid);
   }
 
-  // Every write goes through the same gate as the curated commands: --dry-run previews, --yes skips, otherwise confirm
-  // (and a non-interactive run without --yes is refused). GET is read-only and never prompts.
+  // Writes go through the same confirmation gate as the curated commands; GET never prompts.
   if ("GET" !== method) {
     const outcome = await confirmWrite(
       { prompt: deps.prompt, canPrompt: deps.canPrompt },
@@ -64,8 +60,7 @@ export async function apiCommand(deps: ApiDeps, path: string, flags: ApiFlags): 
     }
   }
 
-  const query = flags.paginate ? { pagination: "false" } : undefined;
-  const { status, body } = await deps.request({ baseUrl, accessToken: token, method, path: resolvedPath, body: flags.data, query });
+  const { status, body } = await deps.request({ baseUrl, accessToken: token, method, path: resolvedPath, body: flags.data });
 
   return {
     message: body === null || body === undefined ? `${method} ${resolvedPath} → ${status}` : JSON.stringify(body, null, 2),

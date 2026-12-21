@@ -57,13 +57,9 @@ export async function rawApiRequest(options: {
   method: string;
   path: string;
   body?: string;
-  query?: Record<string, string>;
 }): Promise<{ status: number; body: unknown }> {
   const base = options.baseUrl.replace(/\/$/, "");
   const url = new URL(`${base}${options.path.startsWith("/") ? "" : "/"}${options.path}`);
-  for (const [key, value] of Object.entries(options.query ?? {})) {
-    url.searchParams.set(key, value);
-  }
 
   const headers: Record<string, string> = {
     Accept: "application/json",

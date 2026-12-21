@@ -190,10 +190,10 @@ describe("fetchProjects", () => {
 });
 
 describe("rawApiRequest", () => {
-  it("builds the URL with query, sends Bearer + User-Agent, returns status and body", async () => {
+  it("builds the URL from the path (query included), sends Bearer + User-Agent, returns status and body", async () => {
     const fetchMock = respond(200, { ok: true });
 
-    const result = await rawApiRequest({ baseUrl: API, accessToken: "at", method: "GET", path: "/workspaces/w-1/projects", query: { pagination: "false" } });
+    const result = await rawApiRequest({ baseUrl: API, accessToken: "at", method: "GET", path: "/workspaces/w-1/projects?pagination=false" });
 
     expect(result).toEqual({ status: 200, body: { ok: true } });
     const [input, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
