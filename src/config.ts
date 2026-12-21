@@ -39,7 +39,7 @@ const HOSTS: Record<Environment, Hosts> = {
     oauth: "https://auth.weglot.com",
   },
   staging: {
-    account: "https://account-staging.weglot.dev",
+    account: "https://account.api.weglot.dev",
     settings: "https://api.weglot.dev/project-settings",
     cdn: "https://cdn.weglot.dev",
     oauth: "https://auth.weglot.dev",
