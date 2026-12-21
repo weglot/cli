@@ -46,4 +46,17 @@ describe("render", () => {
     expect(stdout).toContain("Pass --target.");
     expect(exitCode).toBe(1);
   });
+
+  it("surfaces a failure's details under error in JSON (e.g. weglot api status/body)", () => {
+    const error = new CliError("invalid_input", "Weglot answered 404.", "Check the request, then retry.");
+    error.details = { status: 404, body: { detail: "Not found" } };
+
+    const { stdout } = render(error, true);
+
+    expect(JSON.parse(stdout)).toEqual({
+      ok: false,
+      error: { code: "invalid_input", message: "Weglot answered 404.", status: 404, body: { detail: "Not found" } },
+      next: "Check the request, then retry.",
+    });
+  });
 });

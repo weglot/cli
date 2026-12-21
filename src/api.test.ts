@@ -15,6 +15,7 @@ import {
   fetchConnectHosts,
   updateConnectHost,
 } from "./api";
+import { rawApiRequest } from "./api/client";
 
 const API = "https://eu.api.weglot.com";
 const SETTINGS = "https://api.weglot.com/project-settings";
@@ -185,6 +186,58 @@ describe("fetchProjects", () => {
     respond(200, { "hydra:member": [{ uuid: "p-1" }] });
 
     await expect(fetchProjects("https://us.api.weglot.com", "at", "w-2")).rejects.toMatchObject({ code: "server_error" });
+  });
+});
+
+describe("rawApiRequest", () => {
+  it("builds the URL from the path (query included), sends Bearer + User-Agent, returns status and body", async () => {
+    const fetchMock = respond(200, { ok: true });
+
+    const result = await rawApiRequest({ baseUrl: API, accessToken: "at", method: "GET", path: "/workspaces/w-1/projects?pagination=false" });
+
+    expect(result).toEqual({ status: 200, body: { ok: true } });
+    const [input, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(String(input)).toBe("https://eu.api.weglot.com/workspaces/w-1/projects?pagination=false");
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer at");
+    expect(headers["User-Agent"]).toMatch(/^weglot-cli\//);
+  });
+
+  it("sets Content-Type and forwards the body on a write", async () => {
+    const fetchMock = respond(201, { uuid: "p-9" });
+
+    await rawApiRequest({ baseUrl: API, accessToken: "at", method: "POST", path: "/projects", body: '{"name":"Blog"}' });
+
+    const [, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+    expect(init.body).toBe('{"name":"Blog"}');
+  });
+
+  it("maps an HTTP error to a CliError that keeps the status and body", async () => {
+    respond(404, { detail: "Not found" });
+
+    const error = await failure(rawApiRequest({ baseUrl: API, accessToken: "at", method: "GET", path: "/nope" }));
+
+    expect(error.code).toBe("invalid_input");
+    expect(error.details).toEqual({ status: 404, body: { detail: "Not found" } });
+  });
+
+  it("sends JSON Merge Patch for PATCH, plain JSON otherwise", async () => {
+    const patch = respond(200, {});
+    await rawApiRequest({ baseUrl: API, accessToken: "at", method: "PATCH", path: "/projects/settings", body: "{}" });
+    expect(((patch.mock.calls[0] as [URL, RequestInit])[1].headers as Record<string, string>)["Content-Type"]).toBe("application/merge-patch+json");
+
+    const put = respond(200, {});
+    await rawApiRequest({ baseUrl: API, accessToken: "at", method: "PUT", path: "/x", body: "{}" });
+    expect(((put.mock.calls[0] as [URL, RequestInit])[1].headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+  });
+
+  it("returns plain text when the response is not JSON", async () => {
+    respond(200, "pong");
+
+    const result = await rawApiRequest({ baseUrl: API, accessToken: "at", method: "GET", path: "/ping" });
+
+    expect(result.body).toBe("pong");
   });
 });
 

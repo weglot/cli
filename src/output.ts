@@ -19,6 +19,8 @@ export const RETRY = "Retry in a few minutes.";
 /** A failure the CLI explains: `next` tells the user, or the agent running it, what to do. */
 export class CliError extends Error {
   readonly exitCode: number;
+  /** Extra fields to surface under `error` in --json output, e.g. the HTTP status and body of a failed `weglot api` call. */
+  details?: Record<string, unknown>;
 
   constructor(
     readonly code: ErrorCode,
@@ -41,7 +43,7 @@ export function render(outcome: CommandResult | CliError, json: boolean): { stdo
   if (outcome instanceof CliError) {
     return {
       stdout: json
-        ? JSON.stringify({ ok: false, error: { code: outcome.code, message: outcome.message }, next: outcome.next })
+        ? JSON.stringify({ ok: false, error: { code: outcome.code, message: outcome.message, ...outcome.details }, next: outcome.next })
         : `Error: ${outcome.message}\nNext: ${outcome.next}`,
       exitCode: outcome.exitCode,
     };
