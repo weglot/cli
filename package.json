@@ -15,7 +15,7 @@
     "test": "vitest --run",
     "test:watch": "vitest -w",
     "spec:pull": "curl -sSfL https://openapi.gitbook.com/o/-LBR06TYRkYfeW7ljiqq/spec/weglot-api-public.json -o openapi/weglot-api-public.json",
-    "generate": "openapi-typescript openapi/weglot-api-public.json -o src/api/schema.d.ts",
+    "generate": "openapi-typescript openapi/weglot-api-public.json -o src/api/schema.d.ts && node scripts/generate-routes.mjs",
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {

@@ -1,6 +1,7 @@
 import type { fetchMemberships } from "../api";
 import type { rawApiRequest } from "../api/client";
-import type { Environment } from "../config";
+import { serviceFor } from "../api/routes";
+import { parseRegion, type Region } from "../config";
 import { confirmWrite } from "../confirm";
 import { CliError, type CommandResult } from "../output";
 import type { Prompt } from "../prompt";
@@ -9,14 +10,18 @@ import { resolveWorkspace } from "./workspaces";
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const PLACEHOLDER = "{workspaceUuid}";
 
-export type ApiFlags = { method?: string; data?: string; workspace?: string; yes?: boolean; dryRun?: boolean; json?: boolean };
+export type ApiFlags = { method?: string; data?: string; workspace?: string; region?: string; account?: boolean; yes?: boolean; dryRun?: boolean; json?: boolean };
 
 export type ApiDeps = {
   getAccessToken: () => Promise<string>;
   fetchMemberships: typeof fetchMemberships;
   request: typeof rawApiRequest;
   accountUrl: string;
-  environment: Environment;
+  oauthUrl: string;
+  /** Regional engine hosts for the current environment, used when no --workspace pins one by discovery. */
+  engineHosts: Record<Region, string>;
+  /** The saved default region, used for an engine endpoint when --region is absent. */
+  region: Region;
   prompt: Prompt;
   canPrompt: boolean;
 };
@@ -38,14 +43,24 @@ export async function apiCommand(deps: ApiDeps, path: string, flags: ApiFlags): 
 
   const token = await deps.getAccessToken();
 
-  // The account host serves account-level endpoints; --workspace (or a {workspaceUuid} to fill) switches to a workspace's regional host.
-  let baseUrl = deps.accountUrl;
+  // The spec says which service serves the path (account, the regional engine, or OAuth); engine is the default for an
+  // unknown path, and --account forces the account host.
+  const service = flags.account ? "account" : serviceFor(path);
+  let baseUrl: string;
   let resolvedPath = path;
-  if (flags.workspace !== undefined || path.includes(PLACEHOLDER)) {
+  if ("account" === service) {
+    baseUrl = deps.accountUrl;
+  } else if ("oauth" === service) {
+    baseUrl = deps.oauthUrl;
+  } else if (flags.workspace !== undefined || path.includes(PLACEHOLDER)) {
+    // An engine endpoint tied to a workspace: discover the workspace's regional host, and fill {workspaceUuid} if present.
     const memberships = await deps.fetchMemberships(deps.accountUrl, token);
     const workspace = resolveWorkspace(memberships, flags.workspace);
     baseUrl = workspace.engineBaseUrl;
     resolvedPath = resolvedPath.replaceAll(PLACEHOLDER, workspace.uuid);
+  } else {
+    // A plain engine endpoint, with no workspace in the path: --region, else the saved default. No --workspace needed.
+    baseUrl = deps.engineHosts[flags.region ? parseRegion(flags.region) : deps.region];
   }
 
   // Writes go through the same confirmation gate as the curated commands; GET never prompts.

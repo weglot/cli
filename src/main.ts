@@ -29,7 +29,7 @@ import { logout } from "./commands/logout";
 import { type ProjectsListFlags, projectsList } from "./commands/projects";
 import { whoami } from "./commands/whoami";
 import { workspacesGet, workspacesList } from "./commands/workspaces";
-import { type Environment, configPath, resolveEnvironment, resolveHosts } from "./config";
+import { type Environment, REGIONS, configPath, engineHosts, resolveConfig, resolveEnvironment, resolveHosts } from "./config";
 import { clearCredentials, credentialsPath, loadCredentials, saveCredentials } from "./credentials";
 import { startLoopback } from "./loopback";
 import { createPkce, discover, exchangeCode, randomState, refreshTokens, registerClient, revokeToken } from "./oauth";
@@ -244,21 +244,32 @@ export async function main(
     );
 
   withOutput(
-    program.command("api <path>").description("Call any Weglot API endpoint directly, e.g. api /workspaces/{workspaceUuid}/projects --workspace acme"),
+    program.command("api <path>").description("Call any Weglot API endpoint directly, e.g. api /projects/{uuid} -X DELETE"),
   )
     .option("-X, --method <method>", "HTTP method (default GET, or POST with --data)")
     .option("-d, --data <json>", "JSON request body")
-    .option("--workspace <slug>", "Target this workspace's regional host, and fill {workspaceUuid}")
+    .option("--workspace <slug>", "Fill {workspaceUuid} and use that workspace's regional host")
+    .addOption(new Option("--region <region>", "Regional host for engine endpoints; defaults to the saved region").choices([...REGIONS]))
+    .option("--account", "Send to the account host, overriding the routing from the spec")
     .option("--yes", "Skip the confirmation for a write (POST/PUT/PATCH/DELETE)")
     .option("--dry-run", "Preview a write without sending it")
     .action((path: string, flags: ApiFlags & OutputFlags & { dryRun?: boolean }) =>
       run(async () => {
-        const hosts = hostsForRun();
-        const environment = environmentForRun();
+        const { environment, region, hosts } = resolveConfig(process.env, configPath());
         return apiCommand(
-          { getAccessToken: accessTokenFor(hosts, environment), fetchMemberships, request: rawApiRequest, accountUrl: hosts.account, environment, prompt: promptFor(flags), canPrompt: interactive(flags) },
+          {
+            getAccessToken: accessTokenFor(hosts, environment),
+            fetchMemberships,
+            request: rawApiRequest,
+            accountUrl: hosts.account,
+            oauthUrl: hosts.oauth,
+            engineHosts: engineHosts(environment),
+            region,
+            prompt: promptFor(flags),
+            canPrompt: interactive(flags),
+          },
           path,
-          { method: flags.method, data: flags.data, workspace: flags.workspace, yes: flags.yes, dryRun: flags.dryRun, json: flags.json },
+          { method: flags.method, data: flags.data, workspace: flags.workspace, region: flags.region, account: flags.account, yes: flags.yes, dryRun: flags.dryRun, json: flags.json },
         );
       }),
     );

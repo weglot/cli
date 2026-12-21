@@ -18,7 +18,9 @@ function deps(overrides: Partial<ApiDeps> = {}): ApiDeps {
     fetchMemberships: vi.fn().mockResolvedValue(TWO),
     request: vi.fn().mockResolvedValue({ status: 200, body: { ok: true } }),
     accountUrl: "https://account.api.weglot.com",
-    environment: "prod",
+    oauthUrl: "https://auth.weglot.com",
+    engineHosts: { eu: "https://eu.api.weglot.com", us: "https://us.api.weglot.com" },
+    region: "eu",
     prompt: NO_PROMPT,
     canPrompt: false,
     ...overrides,
@@ -26,17 +28,47 @@ function deps(overrides: Partial<ApiDeps> = {}): ApiDeps {
 }
 
 describe("apiCommand", () => {
-  it("GETs from the account host by default", async () => {
-    const request = vi.fn().mockResolvedValue({ status: 200, body: [{ uuid: "w-1" }] });
-    const d = deps({ request });
+  it("routes an account endpoint to the account host, without listing workspaces", async () => {
+    const request = vi.fn().mockResolvedValue({ status: 200, body: { id: 1 } });
+    const fetchMemberships = vi.fn();
+    const d = deps({ request, fetchMemberships });
 
-    const result = await apiCommand(d, "/workspaces", {});
+    await apiCommand(d, "/users/me/memberships", {});
 
-    expect(request).toHaveBeenCalledWith({ baseUrl: "https://account.api.weglot.com", accessToken: "at", method: "GET", path: "/workspaces", body: undefined, query: undefined });
-    expect(result.data).toEqual({ status: 200, body: [{ uuid: "w-1" }] });
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: "https://account.api.weglot.com", path: "/users/me/memberships", method: "GET" }));
+    expect(fetchMemberships).not.toHaveBeenCalled();
   });
 
-  it("targets the workspace's regional host and fills {workspaceUuid}", async () => {
+  it("routes a plain engine endpoint to the default region host, without --workspace", async () => {
+    const request = vi.fn().mockResolvedValue({ status: 204, body: null });
+    const fetchMemberships = vi.fn();
+    const d = deps({ request, fetchMemberships });
+
+    await apiCommand(d, "/projects/p-1", { method: "DELETE", yes: true });
+
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: "https://eu.api.weglot.com", path: "/projects/p-1", method: "DELETE" }));
+    expect(fetchMemberships).not.toHaveBeenCalled();
+  });
+
+  it("honours --region for an engine endpoint", async () => {
+    const request = vi.fn().mockResolvedValue({ status: 200, body: {} });
+    const d = deps({ request });
+
+    await apiCommand(d, "/projects/p-1", { region: "us" });
+
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: "https://us.api.weglot.com" }));
+  });
+
+  it("forces the account host with --account", async () => {
+    const request = vi.fn().mockResolvedValue({ status: 200, body: {} });
+    const d = deps({ request });
+
+    await apiCommand(d, "/projects/p-1", { account: true });
+
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: "https://account.api.weglot.com" }));
+  });
+
+  it("fills {workspaceUuid} and uses the workspace's regional host", async () => {
     const request = vi.fn().mockResolvedValue({ status: 200, body: [] });
     const d = deps({ request });
 
@@ -66,9 +98,9 @@ describe("apiCommand", () => {
     const request = vi.fn().mockResolvedValue({ status: 201, body: { uuid: "p-9" } });
     const d = deps({ request });
 
-    await apiCommand(d, "/workspaces/{workspaceUuid}/projects", { workspace: "beta", data: '{"name":"Blog"}', yes: true });
+    await apiCommand(d, "/projects", { data: '{"name":"Blog"}', yes: true });
 
-    expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: "POST", body: '{"name":"Blog"}' }));
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: "POST", body: '{"name":"Blog"}', baseUrl: "https://eu.api.weglot.com" }));
   });
 
   it("honours an explicit --method (case-insensitive)", async () => {

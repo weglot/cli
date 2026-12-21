@@ -46,6 +46,20 @@ const HOSTS: Record<Environment, Hosts> = {
   },
 };
 
+/**
+ * The regional engine API hosts, one per region. Unlike a workspace's host (discovered from the account service, so the
+ * CLI never guesses which region a workspace lives in), these are the host for a region the user names explicitly — the
+ * public spec's servers for prod, their .dev mirror for staging — so `weglot api` can reach an engine endpoint by region.
+ */
+const ENGINE_HOSTS: Record<Environment, Record<Region, string>> = {
+  prod: { eu: "https://eu.api.weglot.com", us: "https://us.api.weglot.com" },
+  staging: { eu: "https://eu.api.weglot.dev", us: "https://us.api.weglot.dev" },
+};
+
+export function engineHosts(environment: Environment): Record<Region, string> {
+  return ENGINE_HOSTS[environment];
+}
+
 export type ResolvedConfig = {
   environment: Environment;
   region: Region;
